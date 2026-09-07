@@ -22,18 +22,18 @@ class runtime_engine {
 
 public:
   // テンプレートをコンパイルしてバイトコードを構築する
-  explicit runtime_engine(std::string_view tmpl, bool trim_blocks = false, bool lstrip_blocks = false)
+  explicit runtime_engine(const std::string_view tmpl, const bool trim_blocks = false, const bool lstrip_blocks = false)
     : bc_(injamm::detail::bc_compile<T>(tmpl, trim_blocks, lstrip_blocks)) {}
 
   // ConstMap 経由の @var 展開付き構築 — 本体 engine<T>(tmpl, consts) に追従
   template <class ConstMap>
-  explicit runtime_engine(std::string_view tmpl, ConstMap const& consts, bool trim_blocks = false,
-                          bool lstrip_blocks = false)
+  explicit runtime_engine(const std::string_view tmpl, ConstMap const& consts, const bool trim_blocks = false,
+                          const bool lstrip_blocks = false)
       : bc_(injamm::detail::bc_compile<T>(tmpl, consts, trim_blocks, lstrip_blocks)) {}
 
   // partial レジストリ付き構築 — 本体 engine<T>(tmpl, partials) に追従 ({{> name}} 用)
-  explicit runtime_engine(std::string_view tmpl, std::vector<injamm::detail::partial_entry> partials,
-                          bool trim_blocks = false, bool lstrip_blocks = false)
+  explicit runtime_engine(const std::string_view tmpl, std::vector<injamm::detail::partial_entry> partials,
+                          const bool trim_blocks = false, const bool lstrip_blocks = false)
       : bc_(injamm::detail::bc_compile<T>(tmpl, std::move(partials), trim_blocks, lstrip_blocks)) {}
 
   // 値をレンダリングし、結果文字列を返す

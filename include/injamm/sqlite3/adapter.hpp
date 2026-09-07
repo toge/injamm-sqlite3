@@ -24,14 +24,14 @@ struct sqlite3_row_view {
   mutable char num_buf_[64] = {};
 
   sqlite3_row_view() = default;
-  explicit sqlite3_row_view(sqlite3_stmt* stmt) : stmt_(stmt) {}
-  explicit sqlite3_row_view(sqlite3_stmt* stmt, std::vector<std::string_view> const* shared)
+  explicit sqlite3_row_view(sqlite3_stmt* stmt) noexcept : stmt_(stmt) {}
+  explicit sqlite3_row_view(sqlite3_stmt* stmt, std::vector<std::string_view> const* shared) noexcept
       : stmt_(stmt), shared_names_(shared) {}
 
   // 列名 key に対応する値を文字列ビューで返す。見つからなければ空ビューを返す。
   // TEXT は sqlite 内部バッファを直接参照、INTEGER/FLOAT は to_chars で
   // num_buf_ に書き出して返す（呼び出しごとに上書き、即時消費前提）。
-  std::string_view find(std::string_view key) const {
+  std::string_view find(const std::string_view key) const {
     if (!stmt_) return {};
     int idx = -1;
     // --- 列インデックス解決（キャッシュ利用） ---
@@ -95,7 +95,7 @@ struct sqlite3_result {
   mutable std::vector<std::string_view> col_names_;
   mutable bool col_names_cached_ = false;
 
-  explicit sqlite3_result(sqlite3_stmt* stmt) : stmt_(stmt), started_(false) {}
+  explicit sqlite3_result(sqlite3_stmt* stmt) noexcept : stmt_(stmt), started_(false) {}
 
   // 列名キャッシュを取得（必要なら構築）
   std::vector<std::string_view> const* col_names_ptr() const {
@@ -123,10 +123,10 @@ struct sqlite3_result {
     std::vector<std::string_view> const* shared_names_ = nullptr;
 
     iterator() = default;
-    iterator(sqlite3_stmt* stmt, int rc, sqlite3_row_view cur, std::vector<std::string_view> const* shared)
+    iterator(sqlite3_stmt* stmt, int rc, sqlite3_row_view cur, std::vector<std::string_view> const* shared) noexcept
         : stmt_(stmt), rc_(rc), current_(std::move(cur)), shared_names_(shared) {}
 
-    iterator& operator++() {
+    iterator& operator++() noexcept {
       if (!stmt_) {
         rc_ = SQLITE_DONE;
         return *this;
@@ -136,8 +136,8 @@ struct sqlite3_result {
       current_ = sqlite3_row_view{stmt_, shared_names_};
       return *this;
     }
-    sqlite3_row_view const& operator*() const { return current_; }
-    bool operator!=(sentinel) const { return rc_ == SQLITE_ROW; }
+    sqlite3_row_view const& operator*() const noexcept { return current_; }
+    bool operator!=(const sentinel) const noexcept { return rc_ == SQLITE_ROW; }
   };
 
   iterator begin() const {
@@ -149,7 +149,7 @@ struct sqlite3_result {
     int rc = sqlite3_step(stmt_);
     return iterator{stmt_, rc, sqlite3_row_view{stmt_, names}, names};
   }
-  sentinel end() const { return {}; }
+  sentinel end() const noexcept { return {}; }
 };
 
 } // namespace injamm::sqlite3

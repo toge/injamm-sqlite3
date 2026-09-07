@@ -36,7 +36,7 @@ struct glz::meta<BenchTable> {
 
 // ---- ヘルパ ----
 
-static sqlite3* make_db(int nrows) {
+static sqlite3* make_db(const int nrows) {
   sqlite3* db = nullptr;
   sqlite3_open(":memory:", &db);
   sqlite3_exec(db, "CREATE TABLE users(name TEXT, email TEXT, age INTEGER, status TEXT)", nullptr, nullptr, nullptr);
@@ -60,7 +60,7 @@ static sqlite3* make_db(int nrows) {
   return db;
 }
 
-static std::string col_text(sqlite3_stmt* s, int col) {
+static std::string col_text(sqlite3_stmt* const s, const int col) {
   auto* t = sqlite3_column_text(s, col);
   int n = sqlite3_column_bytes(s, col);
   if (!t) return "";

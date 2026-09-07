@@ -7,7 +7,7 @@ using namespace injamm::sqlite3;
 
 // runtime_field_accessible を満たすモック行（キー→文字列マップ）
 struct mock_row {
-  std::string find(std::string_view key) const {
+  std::string find(const std::string_view key) const {
     auto it = data_.find(std::string(key));
     return it != data_.end() ? it->second : "";
   }
@@ -22,17 +22,17 @@ struct mock_result {
   struct iterator {
     mock_row* ptr_;
     mock_row* last_;
-    auto&     operator++() {
+    auto&     operator++() noexcept {
       ++ptr_;
       return *this;
     }
-    auto& operator*() { return *ptr_; }
-    bool  operator!=(std::nullptr_t) const { return ptr_ < last_; }
+    auto& operator*() const noexcept { return *ptr_; }
+    bool  operator!=(const std::nullptr_t) const noexcept { return ptr_ < last_; }
   };
 
   using value_type = mock_row;
-  iterator       begin() const { return iterator{rows_, rows_ + count_}; }
-  std::nullptr_t end() const { return nullptr; }
+  iterator       begin() const noexcept { return iterator{rows_, rows_ + count_}; }
+  std::nullptr_t end() const noexcept { return nullptr; }
 };
 
 TEST_CASE("concepts satisfy", "[concept]") {

@@ -11,14 +11,14 @@ namespace {
 
 int failures = 0;
 
-void check(bool ok, const char* what) {
+void check(const bool ok, const char* const what) {
   if (!ok) {
     std::printf("FAIL: %s\n", what);
     ++failures;
   }
 }
 
-sqlite3_stmt* prepare(sqlite3* db, const char* sql) {
+sqlite3_stmt* prepare(sqlite3* const db, const char* const sql) {
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
     check(false, "prepare");

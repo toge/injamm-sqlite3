@@ -15,7 +15,7 @@ struct test_db {
   ~test_db() { sqlite3_close(db); }
 };
 
-sqlite3_stmt* prepare(test_db& db, const char* sql) {
+sqlite3_stmt* prepare(const test_db& db, const char* sql) {
   sqlite3_stmt* stmt;
   sqlite3_prepare_v2(db.db, sql, -1, &stmt, nullptr);
   return stmt;
