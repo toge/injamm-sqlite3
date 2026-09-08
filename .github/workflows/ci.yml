@@ -554,6 +554,7 @@ jobs:
             -DVCPKG_TARGET_TRIPLET=wasm32-emscripten \
             -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake \
             -DCMAKE_INSTALL_PREFIX=$HOME/injamm-install \
+            -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
             -DBUILD_TEST=OFF -DBUILD_EXAMPLE=OFF -DBUILD_FUZZ=OFF
           cmake --build injamm-build
           cmake --install injamm-build
@@ -566,6 +567,7 @@ jobs:
             -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake \
             -DCMAKE_PREFIX_PATH=$HOME/injamm-install \
             -Dinjamm_DIR=$HOME/injamm-install/lib/cmake/injamm \
+            -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
             -DBUILD_EXAMPLE=OFF \
             -DBUILD_FUZZ=OFF
       - name: Build
@@ -626,7 +628,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p1.cmake \
             -DCMAKE_INSTALL_PREFIX=$HOME/injamm-install \
             -DCMAKE_PREFIX_PATH=$HOME/vcpkg/installed/wasm32-wasip1 \
-            -DCMAKE_CXX_FLAGS="-fno-rtti" \
+            -DCMAKE_CXX_FLAGS="-fno-rtti -msimd128 -O3" \
             -DBUILD_TEST=OFF
           cmake --install injamm-build
 
@@ -635,6 +637,7 @@ jobs:
           cmake -B build-wasi -S . -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p1.cmake \
             -DCMAKE_PREFIX_PATH="$HOME/injamm-install;$HOME/vcpkg/installed/wasm32-wasip1" \
+            -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
             -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON \
             -DBUILD_TEST=OFF
 
@@ -692,7 +695,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p2.cmake \
             -DCMAKE_INSTALL_PREFIX=$HOME/injamm-install \
             -DCMAKE_PREFIX_PATH=$HOME/vcpkg/installed/wasm32-wasip2 \
-            -DCMAKE_CXX_FLAGS="-fno-rtti" \
+            -DCMAKE_CXX_FLAGS="-fno-rtti -msimd128 -O3" \
             -DBUILD_TEST=OFF
           cmake --install injamm-build
 
@@ -701,6 +704,7 @@ jobs:
           cmake -B build-wasi-p2 -S . -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p2.cmake \
             -DCMAKE_PREFIX_PATH="$HOME/injamm-install;$HOME/vcpkg/installed/wasm32-wasip2" \
+            -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
             -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON \
             -DBUILD_TEST=OFF
 
