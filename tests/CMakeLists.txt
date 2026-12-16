@@ -27,7 +27,7 @@ if(EMSCRIPTEN)
   FetchContent_Declare(
     catch2_emscripten
     GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-    GIT_TAG v3.15.1
+    GIT_TAG v3.16.1
     GIT_SHALLOW TRUE
     SOURCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/catch2_emscripten-src
   )
