@@ -363,6 +363,7 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
 
   // 単一パスカーソルのセクションフィルタ: 前方フィルタは 1 回走査で動作し、逆順/末尾基準はエラー
   SECTION("single-pass section filters") {
+    static_assert(injamm::detail::single_pass_range<injamm::sqlite3::sqlite3_result>);
     test_db db;
     sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users ORDER BY id");
     auto result_set = injamm::sqlite3::sqlite3_result{stmt};
@@ -370,14 +371,25 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     auto result = eng.render(result_set);
     REQUIRE(result.has_value());
     CHECK(*result == "Alice");
+    // take(1) の検証後、次行 (Bob) を先読みしていない
+    CHECK(sqlite3_step(stmt) == SQLITE_ROW);
     sqlite3_finalize(stmt);
 
-    for (char const* tmpl : {"{{#. | reverse}}{{name}}{{/.}}", "{{#. | take_last(1)}}{{name}}{{/.}}", "{{#. | skip_last(1)}}{{name}}{{/.}}"}) {
+    stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    auto join_rs = injamm::sqlite3::sqlite3_result{stmt};
+    auto join_res = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("{{#. | join(\",\")}}{{name}}{{/.}}").render(join_rs);
+    REQUIRE(join_res.has_value());
+    CHECK(*join_res == "Alice,Bob");
+    sqlite3_finalize(stmt);
+
+    for (char const* tmpl : {"{{#. | reverse}}{{name}}{{/.}}", "{{#. | take_last(1)}}{{name}}{{/.}}",
+                             "{{#. | skip_last(1)}}{{name}}{{/.}}", "{{#. | take(1) | reverse}}{{name}}{{/.}}"}) {
       stmt = prepare(db, "SELECT name FROM users ORDER BY id");
       auto rs = injamm::sqlite3::sqlite3_result{stmt};
       auto r = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(tmpl).render(rs);
       REQUIRE_FALSE(r.has_value());
       CHECK(r.error().ec == injamm::error_code::type_mismatch);
+      CHECK_FALSE(rs.started_);
       sqlite3_finalize(stmt);
     }
   }
