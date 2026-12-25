@@ -118,7 +118,7 @@ struct sqlite3_result {
   struct sentinel {};
   struct iterator {
     sqlite3_stmt* stmt_ = nullptr;
-    int rc_ = SQLITE_ROW;
+    int rc_ = SQLITE_DONE;
     sqlite3_row_view current_;
     std::vector<std::string_view> const* shared_names_ = nullptr;
 
