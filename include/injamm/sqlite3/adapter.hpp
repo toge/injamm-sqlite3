@@ -153,3 +153,11 @@ struct sqlite3_result {
 };
 
 } // namespace injamm::sqlite3
+
+namespace injamm::detail {
+
+// sqlite3_result は前方専用のワンパスカーソル（begin() は 1 回のみ）として扱う
+template <>
+inline constexpr bool is_single_pass_range_v<injamm::sqlite3::sqlite3_result> = true;
+
+} // namespace injamm::detail

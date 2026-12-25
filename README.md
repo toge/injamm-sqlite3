@@ -26,7 +26,7 @@ eng.render(sqlite3_row_view{stmt});
 - [injamm](https://github.com/toge/injamm) 本体 (`find_package(injamm CONFIG REQUIRED)` で解決。事前にビルド&インストールが必要)
 - unofficial-sqlite3 (vcpkg port、テスト実行時は加えてシステムの libsqlite3)
 
-テスト済み injamm リビジョン: `0c459ea` (拡張は `injamm::detail::` の concept 2種と `bc_compile` / `bc_execute(_into)` に依存するため、本体更新時は要確認)
+テスト済み injamm リビジョン: `c761f5ad71413e60ab52d008f0300a35559159d9` (拡張は `injamm::detail::` の concept 2種・`is_single_pass_range_v` trait と `bc_compile` / `bc_execute(_into)` に依存するため、本体更新時は要確認)
 
 ## ビルド
 
@@ -145,7 +145,8 @@ auto html = eng.render(rows);
 | `{{#if age > 18}}` | ✅ | 整数として解釈できる文字列は数値比較（本体側で対応） |
 | 整数フィルタ (`hex`, `zerofill` 等) | ✅ | 実行時に文字列→整数変換して適用 |
 | 文字列フィルタ `urlencode` / `strip` 等 | ✅ | 本体の `filters.hpp` に委譲（`urlencode` は 2026-08-22 追加） |
-| セクションフィルタ `join` / `sort` | ❌ | 前方カーソルでは `size()` を持たないためストリーミング不可。`join` は `string::join` 等で代替、`sort` は 2026-08-29 に本体側で削除され事前ソートに移行 |
+| セクションフィルタ `take` / `skip` / `stride` / `join` | ✅ | 前方カーソルの 1 回走査でストリーミング適用（`take` 上限後は後続行を先読みしない） |
+| セクションフィルタ `reverse` / `take_last` / `skip_last` | ❌ | 逆順・末尾基準の走査が必要なため `type_mismatch` エラー（`sort` は 2026-08-29 に本体側で削除済み） |
 | 入れ子パス `{{addr.city}}` | ❌ | 実行時型はリフレクション不可能 |
 
 ## 設計
