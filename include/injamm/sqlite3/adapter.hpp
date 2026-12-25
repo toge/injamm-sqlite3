@@ -137,7 +137,7 @@ struct sqlite3_result {
       return *this;
     }
     sqlite3_row_view const& operator*() const noexcept { return current_; }
-    bool operator!=(const sentinel) const noexcept { return rc_ == SQLITE_ROW; }
+    bool operator==(const sentinel) const noexcept { return rc_ != SQLITE_ROW; }
   };
 
   iterator begin() const {
