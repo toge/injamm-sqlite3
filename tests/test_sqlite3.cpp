@@ -361,6 +361,27 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
+  // 単一パスカーソルのセクションフィルタ: 前方フィルタは 1 回走査で動作し、逆順/末尾基準はエラー
+  SECTION("single-pass section filters") {
+    test_db db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    auto result_set = injamm::sqlite3::sqlite3_result{stmt};
+    auto eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("{{#. | take(1)}}{{name}}{{/.}}");
+    auto result = eng.render(result_set);
+    REQUIRE(result.has_value());
+    CHECK(*result == "Alice");
+    sqlite3_finalize(stmt);
+
+    for (char const* tmpl : {"{{#. | reverse}}{{name}}{{/.}}", "{{#. | take_last(1)}}{{name}}{{/.}}", "{{#. | skip_last(1)}}{{name}}{{/.}}"}) {
+      stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+      auto rs = injamm::sqlite3::sqlite3_result{stmt};
+      auto r = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(tmpl).render(rs);
+      REQUIRE_FALSE(r.has_value());
+      CHECK(r.error().ec == injamm::error_code::type_mismatch);
+      sqlite3_finalize(stmt);
+    }
+  }
+
   // partials レジストリ ({{> name}}) — 本体 engine parity
   SECTION("partials") {
     test_db       db;
