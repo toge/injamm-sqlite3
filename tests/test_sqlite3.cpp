@@ -77,6 +77,11 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   err_sink.flush();
   CHECK(chunks == 0);
 
+  // プリコンパイル済みバイトコードの既存エラーは構築時に維持される
+  auto err_bc = injamm::detail::bc_compile<injamm::sqlite3::sqlite3_row_view>("{{#if x}}");
+  injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view> err_bc_eng(std::move(err_bc));
+  CHECK(err_bc_eng.get_bytecode().error.ec == injamm::error_code::unexpected_end);
+
   // コンパイルエラーを含む partial は名前指定・sink 版ともに出力せずエラーを返す
   auto bad = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("bad", "Hello {{#if name}}");
   auto bad_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(

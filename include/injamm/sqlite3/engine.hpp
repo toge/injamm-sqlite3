@@ -4,6 +4,7 @@
 #include <atomic>
 #include <concepts>
 #include <cstddef>
+#include <new>
 #include <injamm/bytecode.hpp>
 #include <injamm/bytecode_debug.hpp>
 #include <injamm/bytecode_exec.hpp>
@@ -88,8 +89,10 @@ public:
 #endif
       injamm::detail::mark_partial_scopes_with(bc_, &injamm::detail::root_may_have_key<T>);
 #if INJAMM_HAS_EXCEPTIONS
-    } catch (...) {
-      bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
+    } catch (std::bad_alloc const&) {
+      if (bc_.error.ec == error_code::none) {
+        bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
+      }
     }
 #endif
   }
