@@ -32,12 +32,30 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   std::string out = "keep";
   auto r_out = eng.render(row, out);
   REQUIRE_FALSE(r_out.has_value());
-  CHECK(r_out.error().ec != injamm::error_code::none);
+  CHECK(r_out.error().ec == injamm::error_code::unexpected_end);
   CHECK(out == "keep");
 
   auto r_str = eng.render(row);
   REQUIRE_FALSE(r_str.has_value());
   CHECK(r_str.error().ec == r_out.error().ec);
+  CHECK(r_str.error().position == r_out.error().position);
+
+  // sqlite3_result でもコンパイルエラー時はカーソルを消費せず out も変更しない
+  sqlite3_stmt* rs_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+  auto rs = injamm::sqlite3::sqlite3_result{rs_stmt};
+  auto rs_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("{{#if x}}");
+  std::string rs_out = "keep";
+  auto r_rs_out = rs_eng.render(rs, rs_out);
+  REQUIRE_FALSE(r_rs_out.has_value());
+  CHECK(r_rs_out.error().ec == injamm::error_code::unexpected_end);
+  CHECK(rs_out == "keep");
+  CHECK_FALSE(rs.started_);
+
+  auto r_rs_str = rs_eng.render(rs);
+  REQUIRE_FALSE(r_rs_str.has_value());
+  CHECK(r_rs_str.error().ec == r_rs_out.error().ec);
+  CHECK_FALSE(rs.started_);
+  sqlite3_finalize(rs_stmt);
 
   sqlite3_finalize(stmt);
 }
