@@ -219,3 +219,18 @@ TEST_CASE("forward iteration rendering", "[engine][iteration]") {
     CHECK(*result == "hi");
   }
 }
+
+TEST_CASE("runtime_engine compile error guard", "[engine]") {
+  mock_row r{{{"name", "Alice"}}};
+  auto     eng = injamm::sqlite3::runtime_engine<mock_row>("{{#if x}}");
+
+  std::string out = "keep";
+  auto        r_out = eng.render(r, out);
+  REQUIRE_FALSE(r_out.has_value());
+  CHECK(r_out.error().ec == injamm::error_code::unexpected_end);
+  CHECK(out == "keep");
+
+  auto r_str = eng.render(r);
+  REQUIRE_FALSE(r_str.has_value());
+  CHECK(r_str.error().ec == r_out.error().ec);
+}
