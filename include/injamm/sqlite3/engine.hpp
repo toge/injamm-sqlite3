@@ -4,7 +4,6 @@
 #include <atomic>
 #include <concepts>
 #include <cstddef>
-#include <new>
 #include <injamm/bytecode.hpp>
 #include <injamm/bytecode_debug.hpp>
 #include <injamm/bytecode_exec.hpp>
@@ -13,6 +12,7 @@
 #include <injamm/sqlite3/config.hpp>
 #include <injamm/sqlite3/concept.hpp>
 #include <injamm/sqlite3/executor.hpp>
+#include <new>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -84,15 +84,16 @@ public:
 
   // プリコンパイル済みバイトコードから構築（デシリアライズ用）
   explicit runtime_engine(injamm::detail::bytecode bc) : bc_(std::move(bc)) {
+    if (bc_.error.ec != error_code::none) {
+      return;
+    }
 #if INJAMM_HAS_EXCEPTIONS
     try {
 #endif
       injamm::detail::mark_partial_scopes_with(bc_, &injamm::detail::root_may_have_key<T>);
 #if INJAMM_HAS_EXCEPTIONS
     } catch (std::bad_alloc const&) {
-      if (bc_.error.ec == error_code::none) {
-        bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
-      }
+      bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
     }
 #endif
   }

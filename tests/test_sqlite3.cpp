@@ -77,10 +77,18 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   err_sink.flush();
   CHECK(chunks == 0);
 
-  // プリコンパイル済みバイトコードの既存エラーは構築時に維持される
-  auto err_bc = injamm::detail::bc_compile<injamm::sqlite3::sqlite3_row_view>("{{#if x}}");
+  // 既存エラー付きのプリコンパイル済みバイトコードはエラーと partial を変更せず維持する
+  auto err_bc = injamm::detail::bc_compile<injamm::sqlite3::sqlite3_row_view>(
+      "{{#partialdef p}}{{name}}{{/partialdef}}{{> p}}");
+  err_bc.error = injamm::error_ctx{.position = 7, .ec = injamm::error_code::syntax_error, .custom_error_message = "preset"};
+  REQUIRE_FALSE(err_bc.partial_entries.empty());
+  auto const* orig_partial_bc = err_bc.partial_entries.back().bc.get();
   injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view> err_bc_eng(std::move(err_bc));
-  CHECK(err_bc_eng.get_bytecode().error.ec == injamm::error_code::unexpected_end);
+  CHECK(err_bc_eng.get_bytecode().error.ec == injamm::error_code::syntax_error);
+  CHECK(err_bc_eng.get_bytecode().error.position == 7);
+  CHECK(err_bc_eng.get_bytecode().error.custom_error_message == "preset");
+  REQUIRE_FALSE(err_bc_eng.get_bytecode().partial_entries.empty());
+  CHECK(err_bc_eng.get_bytecode().partial_entries.back().bc.get() == orig_partial_bc);
 
   // コンパイルエラーを含む partial は名前指定・sink 版ともに出力せずエラーを返す
   auto bad = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("bad", "Hello {{#if name}}");
