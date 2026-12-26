@@ -3,6 +3,9 @@
 #include <injamm/sqlite3/engine.hpp>
 #include <sqlite3.h>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 
 struct test_db {
   sqlite3* db = nullptr;
@@ -56,6 +59,53 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   CHECK(r_rs_str.error().ec == r_rs_out.error().ec);
   CHECK_FALSE(rs.started_);
   sqlite3_finalize(rs_stmt);
+
+  // コンパイルエラー時は sink / partial 版もエラーを返し出力しない
+  int chunks = 0;
+  injamm::callback_sink err_sink([&](std::string_view) { ++chunks; });
+  auto r_sink = eng.render(row, err_sink);
+  REQUIRE_FALSE(r_sink.has_value());
+  CHECK(r_sink.error().ec == injamm::error_code::unexpected_end);
+  err_sink.flush();
+  CHECK(chunks == 0);
+  auto r_named = eng.render(row, "greet");
+  REQUIRE_FALSE(r_named.has_value());
+  CHECK(r_named.error().ec == injamm::error_code::unexpected_end);
+  auto r_named_sink = eng.render(row, "greet", err_sink);
+  REQUIRE_FALSE(r_named_sink.has_value());
+  CHECK(r_named_sink.error().ec == injamm::error_code::unexpected_end);
+  err_sink.flush();
+  CHECK(chunks == 0);
+
+  // コンパイルエラーを含む partial は名前指定・sink 版ともに出力せずエラーを返す
+  auto bad = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("bad", "Hello {{#if name}}");
+  auto bad_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+      "{{> bad}}", std::vector<injamm::detail::partial_entry>{std::move(bad)});
+  int bad_chunks = 0;
+  injamm::callback_sink bad_sink([&](std::string_view) { ++bad_chunks; });
+  auto r_bad = bad_eng.render(row, "bad", bad_sink);
+  REQUIRE_FALSE(r_bad.has_value());
+  CHECK(r_bad.error().ec == injamm::error_code::unexpected_end);
+  bad_sink.flush();
+  CHECK(bad_chunks == 0);
+  auto r_bad_str = bad_eng.render(row, "bad");
+  REQUIRE_FALSE(r_bad_str.has_value());
+  CHECK(r_bad_str.error().ec == injamm::error_code::unexpected_end);
+
+  sqlite3_stmt* bad_rs_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+  auto bad_rs = injamm::sqlite3::sqlite3_result{bad_rs_stmt};
+  auto bad_rs_partial = injamm::make_partial<injamm::sqlite3::sqlite3_result>("bad_rs", "{{#.}}{{name}}{{/.}}{{#if x}}");
+  auto bad_rs_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(
+      "{{> bad_rs}}", std::vector<injamm::detail::partial_entry>{std::move(bad_rs_partial)});
+  int bad_rs_chunks = 0;
+  injamm::callback_sink bad_rs_sink([&](std::string_view) { ++bad_rs_chunks; });
+  auto r_bad_rs = bad_rs_eng.render(bad_rs, "bad_rs", bad_rs_sink);
+  REQUIRE_FALSE(r_bad_rs.has_value());
+  CHECK(r_bad_rs.error().ec == injamm::error_code::unexpected_end);
+  bad_rs_sink.flush();
+  CHECK(bad_rs_chunks == 0);
+  CHECK_FALSE(bad_rs.started_);
+  sqlite3_finalize(bad_rs_stmt);
 
   sqlite3_finalize(stmt);
 }
@@ -481,5 +531,105 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     CHECK(*result == "Hi Alice");
     sqlite3_finalize(stmt);
   }
+}
+
+TEST_CASE("runtime_engine API parity", "[sqlite3]") {
+  using row_t = injamm::sqlite3::sqlite3_row_view;
+  using eng_t = injamm::sqlite3::runtime_engine<row_t>;
+
+  static_assert(!std::is_default_constructible_v<eng_t>);
+  static_assert(std::is_copy_constructible_v<eng_t>);
+  static_assert(std::is_move_constructible_v<eng_t>);
+  static_assert(std::is_copy_assignable_v<eng_t>);
+  static_assert(std::is_move_assignable_v<eng_t>);
+  static_assert(std::is_nothrow_move_constructible_v<eng_t>);
+  static_assert(std::is_nothrow_move_assignable_v<eng_t>);
+
+  test_db db;
+  sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  auto row = row_t{stmt};
+
+  // 名前付き partial の単独描画
+  auto greet = injamm::make_partial<row_t>("greet", "Hello {{name}}!");
+  auto p_eng = eng_t("{{> greet}}", std::vector<injamm::detail::partial_entry>{std::move(greet)});
+  auto p_res = p_eng.render(row, "greet");
+  REQUIRE(p_res.has_value());
+  CHECK(*p_res == "Hello Alice!");
+  auto p_missing = p_eng.render(row, "missing");
+  REQUIRE_FALSE(p_missing.has_value());
+  CHECK(p_missing.error().ec == injamm::error_code::unknown_key);
+
+  // ストリーミング出力 (Sink / callback_sink)
+  sqlite3_stmt* rows_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+  auto rs = injamm::sqlite3::sqlite3_result{rows_stmt};
+  auto row_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("{{#.}}{{name}};{{/.}}");
+  std::string streamed;
+  injamm::callback_sink sink([&](std::string_view chunk) { streamed.append(chunk); }, 4);
+  auto s_res = row_eng.render(rs, sink);
+  REQUIRE(s_res.has_value());
+  sink.flush();
+  CHECK(streamed == "Alice;Bob;");
+
+  // partial のストリーミング出力
+  std::string partial_streamed;
+  injamm::callback_sink psink([&](std::string_view chunk) { partial_streamed.append(chunk); }, 2);
+  auto ps_res = p_eng.render(row, "greet", psink);
+  REQUIRE(ps_res.has_value());
+  psink.flush();
+  CHECK(partial_streamed == "Hello Alice!");
+
+  // プリコンパイル済みバイトコードからの構築と検査 API
+  auto bc = injamm::detail::bc_compile<row_t>("Hi {{name}}");
+  eng_t from_bc(std::move(bc));
+  auto bc_res = from_bc.render(row);
+  REQUIRE(bc_res.has_value());
+  CHECK(*bc_res == "Hi Alice");
+  CHECK_FALSE(from_bc.disassemble().empty());
+  CHECK(from_bc.get_bytecode().error.ec == injamm::error_code::none);
+  CHECK_FALSE(from_bc.get_bytecode().instructions.empty());
+
+  // last_size_ ヒントを含むコピー/ムーブ
+  auto check_hi = [&](eng_t const& e) {
+    auto r = e.render(row);
+    REQUIRE(r.has_value());
+    CHECK(*r == "Hi Alice");
+  };
+  auto copied = from_bc;
+  check_hi(copied);
+  auto moved = std::move(copied);
+  check_hi(moved);
+  eng_t assigned("x");
+  assigned = from_bc;
+  check_hi(assigned);
+  eng_t move_assigned("y");
+  move_assigned = std::move(assigned);
+  check_hi(move_assigned);
+
+  // プリコンパイル済みバイトコードに含まれる partial の正規化と単独描画
+  using result_t = injamm::sqlite3::sqlite3_result;
+  auto bc_partial = injamm::detail::bc_compile<result_t>(
+      "{{#partialdef item}}[{{name}}]{{/partialdef}}{{#.}}{{> item}}{{/.}}");
+  auto part_eng = injamm::sqlite3::runtime_engine<result_t>(std::move(bc_partial));
+  sqlite3_stmt* part_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+  auto part_rs = result_t{part_stmt};
+  auto part_res = part_eng.render(part_rs);
+  REQUIRE(part_res.has_value());
+  CHECK(*part_res == "[Alice][Bob]");
+  sqlite3_finalize(part_stmt);
+
+  auto bc_local = injamm::detail::bc_compile<result_t>(
+      "{{#partialdef item local}}[{{name}}]{{/partialdef}}{{#.}}{{> item}}{{/.}}");
+  auto local_eng = injamm::sqlite3::runtime_engine<result_t>(std::move(bc_local));
+  sqlite3_stmt* local_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+  auto local_rs = result_t{local_stmt};
+  auto local_missing = local_eng.render(local_rs, "item");
+  REQUIRE_FALSE(local_missing.has_value());
+  CHECK(local_missing.error().ec == injamm::error_code::unknown_key);
+  CHECK_FALSE(local_rs.started_);
+  sqlite3_finalize(local_stmt);
+
+  sqlite3_finalize(rows_stmt);
+  sqlite3_finalize(stmt);
 }
 
