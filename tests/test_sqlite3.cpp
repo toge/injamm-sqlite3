@@ -527,10 +527,10 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     auto row = injamm::sqlite3::sqlite3_row_view{stmt};
     auto row_partial = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("row", "{{name}} <{{email}}>");
     auto row_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
-        "{{> row}}", std::vector<injamm::detail::partial_entry>{std::move(row_partial)});
+        "User: {{> row}}", std::vector<injamm::detail::partial_entry>{std::move(row_partial)});
     auto row_result = row_eng.render(row);
     REQUIRE(row_result.has_value());
-    CHECK(*row_result == "Alice <alice@example.com>");
+    CHECK(*row_result == "User: Alice <alice@example.com>");
     auto row_named = row_eng.render(row, "row");
     REQUIRE(row_named.has_value());
     CHECK(*row_named == "Alice <alice@example.com>");
@@ -539,13 +539,13 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     // sqlite3_result 向け partial: 行ループを含む partial を {{> name}} と単独描画で検証
     auto list_partial = injamm::make_partial<injamm::sqlite3::sqlite3_result>("list", "{{#.}}[{{name}}]{{/.}}");
     auto result_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(
-        "{{> list}}", std::vector<injamm::detail::partial_entry>{std::move(list_partial)});
+        "Users: {{> list}}", std::vector<injamm::detail::partial_entry>{std::move(list_partial)});
 
     stmt = prepare(db, "SELECT name FROM users ORDER BY id");
     auto result_set = injamm::sqlite3::sqlite3_result{stmt};
     auto result = result_eng.render(result_set);
     REQUIRE(result.has_value());
-    CHECK(*result == "[Alice][Bob]");
+    CHECK(*result == "Users: [Alice][Bob]");
     sqlite3_finalize(stmt);
 
     stmt = prepare(db, "SELECT name FROM users ORDER BY id");
