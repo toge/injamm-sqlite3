@@ -2,6 +2,7 @@
 #include <injamm/sqlite3/adapter.hpp>
 #include <injamm/sqlite3/engine.hpp>
 #include <sqlite3.h>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -77,18 +78,24 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   err_sink.flush();
   CHECK(chunks == 0);
 
-  // 既存エラー付きのプリコンパイル済みバイトコードはエラーと partial を変更せず維持する
-  auto err_bc = injamm::detail::bc_compile<injamm::sqlite3::sqlite3_row_view>(
-      "{{#partialdef p}}{{name}}{{/partialdef}}{{> p}}");
+  // 既存エラー付きのプリコンパイル済みバイトコードはエラーと未正規化 partial を変更せず維持する
+  using row_t = injamm::sqlite3::sqlite3_row_view;
+  auto err_bc = injamm::detail::bc_compile<row_t>("{{name}}");
+  auto unnorm_partial = std::make_shared<injamm::detail::bytecode>(
+      injamm::detail::bc_compile<row_t>("{{name}}"));
+  REQUIRE(unnorm_partial->needs_partial_scope_update(&injamm::detail::root_may_have_key<row_t>));
+  err_bc.partial_entries.push_back(
+      injamm::detail::partial_entry{.name = "p", .bc = unnorm_partial, .local = false});
   err_bc.error = injamm::error_ctx{.position = 7, .ec = injamm::error_code::syntax_error, .custom_error_message = "preset"};
-  REQUIRE_FALSE(err_bc.partial_entries.empty());
   auto const* orig_partial_bc = err_bc.partial_entries.back().bc.get();
-  injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view> err_bc_eng(std::move(err_bc));
+  injamm::sqlite3::runtime_engine<row_t> err_bc_eng(std::move(err_bc));
   CHECK(err_bc_eng.get_bytecode().error.ec == injamm::error_code::syntax_error);
   CHECK(err_bc_eng.get_bytecode().error.position == 7);
   CHECK(err_bc_eng.get_bytecode().error.custom_error_message == "preset");
   REQUIRE_FALSE(err_bc_eng.get_bytecode().partial_entries.empty());
   CHECK(err_bc_eng.get_bytecode().partial_entries.back().bc.get() == orig_partial_bc);
+  CHECK(err_bc_eng.get_bytecode().partial_entries.back().bc->needs_partial_scope_update(
+      &injamm::detail::root_may_have_key<row_t>));
 
   // コンパイルエラーを含む partial は名前指定・sink 版ともに出力せずエラーを返す
   auto bad = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("bad", "Hello {{#if name}}");
