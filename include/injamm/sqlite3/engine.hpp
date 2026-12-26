@@ -148,6 +148,8 @@ public:
   }
 
   // コンパイル済みバイトコードを可読な形式に逆アセンブルする
+  // 本体 injamm::engine<T>::disassemble() と同じ noexcept 仕様（デバッグ用 API のため、
+  // std::string の確保失敗時は terminate する）
   [[nodiscard]] std::string disassemble() const noexcept { return bc_.disassemble(); }
 
   // 内部バイトコードへの const 参照を取得する
