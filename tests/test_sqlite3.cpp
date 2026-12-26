@@ -21,6 +21,27 @@ sqlite3_stmt* prepare(const test_db& db, const char* sql) {
   return stmt;
 }
 
+// コンパイルエラーのあるテンプレートは render 前にエラーを返し out を変更しない
+TEST_CASE("runtime_engine compile error", "[sqlite3]") {
+  test_db db;
+  sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  auto row = injamm::sqlite3::sqlite3_row_view{stmt};
+  auto eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>("{{#if x}}");
+
+  std::string out = "keep";
+  auto r_out = eng.render(row, out);
+  REQUIRE_FALSE(r_out.has_value());
+  CHECK(r_out.error().ec != injamm::error_code::none);
+  CHECK(out == "keep");
+
+  auto r_str = eng.render(row);
+  REQUIRE_FALSE(r_str.has_value());
+  CHECK(r_str.error().ec == r_out.error().ec);
+
+  sqlite3_finalize(stmt);
+}
+
 TEST_CASE("sqlite3 adapter", "[sqlite3]") {
   // 単一行: 名前とメールをプレースホルダで展開
   SECTION("single row rendering") {

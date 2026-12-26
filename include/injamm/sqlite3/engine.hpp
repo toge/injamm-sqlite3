@@ -39,12 +39,18 @@ public:
   // 値をレンダリングし、結果文字列を返す
   // ランタイムエラー時は unexpected(error_ctx) を返す（例外送出は禁止）
   [[nodiscard]] expected<std::string> render(T const& value) const {
+    if (bc_.error.ec != error_code::none) {
+      return std::unexpected(bc_.error);
+    }
     return detail::bc_execute(bc_, value);
   }
 
   // 値をレンダリングし、out をクリアした上で結果文字列を書き込む（本体 bc_execute_into の仕様）
   // ランタイムエラー時は unexpected(error_ctx) を返す（例外送出は禁止）
   [[nodiscard]] expected<void> render(T const& value, std::string& out) const {
+    if (bc_.error.ec != error_code::none) {
+      return std::unexpected(bc_.error);
+    }
     return detail::bc_execute_into(bc_, value, out);
   }
 };
