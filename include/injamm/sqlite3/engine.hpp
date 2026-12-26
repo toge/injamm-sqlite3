@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <concepts>
+#include <cstddef>
 #include <injamm/bytecode.hpp>
 #include <injamm/bytecode_debug.hpp>
 #include <injamm/bytecode_exec.hpp>
@@ -28,6 +29,25 @@ class runtime_engine {
   injamm::detail::bytecode bc_;
   // 前回レンダリングの出力サイズ（次回 reserve のヒント。relaxed で十分）
   mutable std::atomic<std::size_t> last_size_{0};
+
+  // 名前付き partial のバイトコードを解決する（local は対象外）
+  [[nodiscard]] expected<injamm::detail::bytecode const*> find_partial(std::string_view partial_name) const {
+    if (bc_.error.ec != error_code::none) {
+      return std::unexpected(bc_.error);
+    }
+    auto const it = std::find_if(bc_.partial_entries.begin(), bc_.partial_entries.end(),
+                                 [&](auto const& e) { return !e.local && e.name == partial_name; });
+    if (it == bc_.partial_entries.end()) {
+      return std::unexpected(error_ctx{0, error_code::unknown_key, "unknown partial"});
+    }
+    if (!it->bc) {
+      return std::unexpected(error_ctx{0, error_code::syntax_error, "partial body not compiled"});
+    }
+    if (it->bc->error.ec != error_code::none) {
+      return std::unexpected(it->bc->error);
+    }
+    return it->bc.get();
+  }
 
 public:
   runtime_engine() = delete;
@@ -63,7 +83,15 @@ public:
 
   // プリコンパイル済みバイトコードから構築（デシリアライズ用）
   explicit runtime_engine(injamm::detail::bytecode bc) : bc_(std::move(bc)) {
-    injamm::detail::mark_partial_scopes_with(bc_, &injamm::detail::root_may_have_key<T>);
+#if INJAMM_HAS_EXCEPTIONS
+    try {
+#endif
+      injamm::detail::mark_partial_scopes_with(bc_, &injamm::detail::root_may_have_key<T>);
+#if INJAMM_HAS_EXCEPTIONS
+    } catch (...) {
+      bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
+    }
+#endif
   }
 
   // 値をレンダリングし、結果文字列を返す
@@ -82,17 +110,11 @@ public:
 
   // 名前付き partial のみをレンダリングする（HTMX 等の部分更新用）
   [[nodiscard]] expected<std::string> render(T const& value, std::string_view partial_name) const {
-    if (bc_.error.ec != error_code::none) {
-      return std::unexpected(bc_.error);
+    auto const partial = find_partial(partial_name);
+    if (!partial) {
+      return std::unexpected(partial.error());
     }
-    auto it = std::find_if(bc_.partial_entries.begin(), bc_.partial_entries.end(), [&](auto const& e) { return !e.local && e.name == partial_name; });
-    if (it == bc_.partial_entries.end()) {
-      return std::unexpected(error_ctx{0, error_code::unknown_key, "unknown partial"});
-    }
-    if (!it->bc) {
-      return std::unexpected(error_ctx{0, error_code::syntax_error, "partial body not compiled"});
-    }
-    return detail::bc_execute(*it->bc, value);
+    return detail::bc_execute(**partial, value);
   }
 
   // 値をレンダリングし、out をクリアした上で結果文字列を書き込む（本体 bc_execute_into の仕様）
@@ -118,17 +140,11 @@ public:
   template <class Sink>
     requires detail::output_sink<Sink>
   [[nodiscard]] expected<void> render(T const& value, std::string_view partial_name, Sink& sink) const {
-    if (bc_.error.ec != error_code::none) {
-      return std::unexpected(bc_.error);
+    auto const partial = find_partial(partial_name);
+    if (!partial) {
+      return std::unexpected(partial.error());
     }
-    auto it = std::find_if(bc_.partial_entries.begin(), bc_.partial_entries.end(), [&](auto const& e) { return !e.local && e.name == partial_name; });
-    if (it == bc_.partial_entries.end()) {
-      return std::unexpected(error_ctx{0, error_code::unknown_key, "unknown partial"});
-    }
-    if (!it->bc) {
-      return std::unexpected(error_ctx{0, error_code::syntax_error, "partial body not compiled"});
-    }
-    return detail::bc_execute_into_sink(*it->bc, value, sink);
+    return detail::bc_execute_into_sink(**partial, value, sink);
   }
 
   // コンパイル済みバイトコードを可読な形式に逆アセンブルする
