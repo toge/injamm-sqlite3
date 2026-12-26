@@ -361,6 +361,40 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
+  // iterator と sentinel の == / != (C++20 書き換え規則: 否定・逆順を含む)
+  SECTION("iterator equality with sentinel") {
+    test_db db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+    auto it = rs.begin();
+    auto end = rs.end();
+    CHECK_FALSE(it == end);
+    CHECK(it != end);
+    CHECK_FALSE(end == it);
+    CHECK(end != it);
+    ++it;
+    CHECK_FALSE(it == end);
+    CHECK(it != end);
+    ++it;
+    CHECK(it == end);
+    CHECK_FALSE(it != end);
+    CHECK(end == it);
+    CHECK_FALSE(end != it);
+    sqlite3_finalize(stmt);
+
+    // 0 行（空結果セット）: 初回から sentinel と等価
+    stmt = prepare(db, "SELECT name FROM users WHERE id = 999");
+    auto empty_rs = injamm::sqlite3::sqlite3_result{stmt};
+    auto empty_it = empty_rs.begin();
+    auto empty_end = empty_rs.end();
+    CHECK(empty_it == empty_end);
+    CHECK_FALSE(empty_it != empty_end);
+    sqlite3_finalize(stmt);
+
+    // デフォルト構築 iterator は終端扱い
+    CHECK(injamm::sqlite3::sqlite3_result::iterator{} == injamm::sqlite3::sqlite3_result::sentinel{});
+  }
+
   // 単一パスカーソルのセクションフィルタ: 前方フィルタは 1 回走査で動作し、逆順/末尾基準はエラー
   SECTION("single-pass section filters") {
     static_assert(injamm::detail::single_pass_range<injamm::sqlite3::sqlite3_result>);

@@ -118,7 +118,7 @@ struct sqlite3_result {
   struct sentinel {};
   struct iterator {
     sqlite3_stmt* stmt_ = nullptr;
-    int rc_ = SQLITE_ROW;
+    int rc_ = SQLITE_DONE;
     sqlite3_row_view current_;
     std::vector<std::string_view> const* shared_names_ = nullptr;
 
@@ -137,7 +137,7 @@ struct sqlite3_result {
       return *this;
     }
     sqlite3_row_view const& operator*() const noexcept { return current_; }
-    bool operator!=(const sentinel) const noexcept { return rc_ == SQLITE_ROW; }
+    bool operator==(const sentinel) const noexcept { return rc_ != SQLITE_ROW; }
   };
 
   iterator begin() const {
