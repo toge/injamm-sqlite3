@@ -568,6 +568,9 @@ TEST_CASE("runtime_engine API parity", "[sqlite3]") {
   static_assert(std::is_move_assignable_v<eng_t>);
   static_assert(std::is_nothrow_move_constructible_v<eng_t>);
   static_assert(std::is_nothrow_move_assignable_v<eng_t>);
+  static_assert(noexcept(std::declval<eng_t const&>().disassemble()));
+  static_assert(noexcept(std::declval<eng_t const&>().disassemble()) ==
+                noexcept(std::declval<injamm::engine<row_t> const&>().disassemble()));
 
   test_db db;
   sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
