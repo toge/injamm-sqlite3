@@ -517,18 +517,42 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     }
   }
 
-  // partials レジストリ ({{> name}}) — 本体 engine parity
+  // partials レジストリ ({{> name}}) / make_partial / 単独描画 — 本体 engine parity
   SECTION("partials") {
-    test_db       db;
-    sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
+    test_db db;
+
+    // sqlite3_row_view 向け partial: {{> name}} 展開と単独描画
+    sqlite3_stmt* stmt = prepare(db, "SELECT name, email FROM users WHERE id = 1");
     REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
     auto row = injamm::sqlite3::sqlite3_row_view{stmt};
-    // 本体 engine と同様の partials コンストラクタがコンパイル・動作することを確認
-    auto eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
-        "Hi {{name}}", std::vector<injamm::detail::partial_entry>{});
-    auto result = eng.render(row);
+    auto row_partial = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("row", "{{name}} <{{email}}>");
+    auto row_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+        "{{> row}}", std::vector<injamm::detail::partial_entry>{std::move(row_partial)});
+    auto row_result = row_eng.render(row);
+    REQUIRE(row_result.has_value());
+    CHECK(*row_result == "Alice <alice@example.com>");
+    auto row_named = row_eng.render(row, "row");
+    REQUIRE(row_named.has_value());
+    CHECK(*row_named == "Alice <alice@example.com>");
+    sqlite3_finalize(stmt);
+
+    // sqlite3_result 向け partial: 行ループを含む partial を {{> name}} と単独描画で検証
+    auto list_partial = injamm::make_partial<injamm::sqlite3::sqlite3_result>("list", "{{#.}}[{{name}}]{{/.}}");
+    auto result_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(
+        "{{> list}}", std::vector<injamm::detail::partial_entry>{std::move(list_partial)});
+
+    stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    auto result_set = injamm::sqlite3::sqlite3_result{stmt};
+    auto result = result_eng.render(result_set);
     REQUIRE(result.has_value());
-    CHECK(*result == "Hi Alice");
+    CHECK(*result == "[Alice][Bob]");
+    sqlite3_finalize(stmt);
+
+    stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    auto result_set2 = injamm::sqlite3::sqlite3_result{stmt};
+    auto named_result = result_eng.render(result_set2, "list");
+    REQUIRE(named_result.has_value());
+    CHECK(*named_result == "[Alice][Bob]");
     sqlite3_finalize(stmt);
   }
 }
