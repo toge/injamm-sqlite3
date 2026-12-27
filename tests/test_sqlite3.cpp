@@ -111,6 +111,10 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   auto r_bad_str = bad_eng.render(row, "bad");
   REQUIRE_FALSE(r_bad_str.has_value());
   CHECK(r_bad_str.error().ec == injamm::error_code::unexpected_end);
+  // 通常描画 ({{> bad}}) でも partial のコンパイルエラーが返る
+  auto r_bad_normal = bad_eng.render(row);
+  REQUIRE_FALSE(r_bad_normal.has_value());
+  CHECK(r_bad_normal.error().ec == injamm::error_code::unexpected_end);
 
   sqlite3_stmt* bad_rs_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
   auto bad_rs = injamm::sqlite3::sqlite3_result{bad_rs_stmt};
@@ -124,6 +128,20 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   CHECK(r_bad_rs.error().ec == injamm::error_code::unexpected_end);
   bad_rs_sink.flush();
   CHECK(bad_rs_chunks == 0);
+  CHECK_FALSE(bad_rs.started_);
+
+  // 通常描画・通常 sink 描画でも partial のコンパイルエラーを返しカーソルを消費しない
+  auto r_bad_rs_normal = bad_rs_eng.render(bad_rs);
+  REQUIRE_FALSE(r_bad_rs_normal.has_value());
+  CHECK(r_bad_rs_normal.error().ec == injamm::error_code::unexpected_end);
+  CHECK_FALSE(bad_rs.started_);
+  int bad_rs_normal_chunks = 0;
+  injamm::callback_sink bad_rs_normal_sink([&](std::string_view) { ++bad_rs_normal_chunks; });
+  auto r_bad_rs_normal_sink = bad_rs_eng.render(bad_rs, bad_rs_normal_sink);
+  REQUIRE_FALSE(r_bad_rs_normal_sink.has_value());
+  CHECK(r_bad_rs_normal_sink.error().ec == injamm::error_code::unexpected_end);
+  bad_rs_normal_sink.flush();
+  CHECK(bad_rs_normal_chunks == 0);
   CHECK_FALSE(bad_rs.started_);
   sqlite3_finalize(bad_rs_stmt);
 
