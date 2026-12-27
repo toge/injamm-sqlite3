@@ -9,7 +9,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   # wasm バイナリは直接実行できないため、wasmedge 経由で実行する
   find_program(WASMEDGE_EXECUTABLE wasmedge)
   if(WASMEDGE_EXECUTABLE)
-    add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMEDGE_EXECUTABLE} injamm-sqlite3_test_wasi)
+    # wasip2 のコンポーネントモデルバイナリを実行するため --enable-component を有効化する
+    add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMEDGE_EXECUTABLE} --enable-component injamm-sqlite3_test_wasi)
   else()
     message(STATUS "wasmedge not found: injamm-sqlite3_test_wasi will not run under ctest (run manually: wasmedge ./injamm-sqlite3_test_wasi)")
   endif()
