@@ -79,9 +79,10 @@ cmake -B build-wasi -S . -G Ninja \
   -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=~/vm/wasi-sdk/share/cmake/wasi-sdk-p1.cmake \
   -DCMAKE_PREFIX_PATH=$HOME/.local/injamm-wasi \
   -Dinjamm_DIR=$HOME/.local/injamm-wasi/lib/cmake/injamm \
+  -DCMAKE_CXX_FLAGS="-fno-exceptions" \
   -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON
 cmake --build build-wasi
-ctest --test-dir build-wasi -V   # wasmedge 経由で .wasm を実行
+ctest --test-dir build-wasi --no-tests=error -V   # wasmtime / wasmedge 経由で .wasm を実行
 ```
 
 wasip2 の場合も同様ですが、`wasip1` を `wasip2` に、`wasi-sdk-p1.cmake` を `wasi-sdk-p2.cmake` に置き換えてください。

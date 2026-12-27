@@ -96,7 +96,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   build-arm64:
     runs-on: ubuntu-24.04-arm
@@ -160,7 +160,7 @@ jobs:
         run: cmake --build build-arm64
 
       - name: Test
-        run: ctest --test-dir build-arm64 -V
+        run: ctest --test-dir build-arm64 --no-tests=error -V
 
   no-enum:
     runs-on: ubuntu-latest
@@ -225,7 +225,7 @@ jobs:
         run: cmake --build build-noenum
 
       - name: Test
-        run: ctest --test-dir build-noenum -V
+        run: ctest --test-dir build-noenum --no-tests=error -V
 
   sanitizer:
     runs-on: ubuntu-latest
@@ -290,7 +290,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   windows-msvc:
     runs-on: windows-latest
@@ -335,7 +335,7 @@ jobs:
         run: cmake --build build --config Release
 
       - name: Test
-        run: ctest --test-dir build -V -C Release
+        run: ctest --test-dir build --no-tests=error -V -C Release
 
   windows-no-enum:
     runs-on: windows-latest
@@ -380,7 +380,7 @@ jobs:
         run: cmake --build build-noenum --config Release
 
       - name: Test
-        run: ctest --test-dir build-noenum -V -C Release
+        run: ctest --test-dir build-noenum --no-tests=error -V -C Release
 
   linux-clang:
     runs-on: ubuntu-latest
@@ -451,7 +451,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   clang-no-enum:
     runs-on: ubuntu-latest
@@ -514,7 +514,7 @@ jobs:
         run: cmake --build build-noenum
 
       - name: Test
-        run: ctest --test-dir build-noenum -V
+        run: ctest --test-dir build-noenum --no-tests=error -V
 
   emscripten:
     runs-on: ubuntu-latest
@@ -577,7 +577,7 @@ jobs:
       - name: Test
         run: |
           source /opt/emsdk/emsdk_env.sh
-          ctest --test-dir build -V
+          ctest --test-dir build --no-tests=error -V
 
   linux-wasip1:
     runs-on: ubuntu-latest
@@ -599,7 +599,7 @@ jobs:
 
       - name: Install wasmedge
         run: |
-          curl -sSf --max-time 300 https://raw.githubusercontent.com/WasmEdge/WasmEdge/master/utils/install_v2.sh | bash -s -- --version=0.17.1
+          curl -sSf --max-time 300 https://raw.githubusercontent.com/WasmEdge/WasmEdge/master/utils/install_v2.sh | bash -s -- --version=0.19.0
           echo "$HOME/.wasmedge/bin" >> $GITHUB_PATH
 
       - name: Restore vcpkg cache
@@ -628,7 +628,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p1.cmake \
             -DCMAKE_INSTALL_PREFIX=$HOME/injamm-install \
             -DCMAKE_PREFIX_PATH=$HOME/vcpkg/installed/wasm32-wasip1 \
-            -DCMAKE_CXX_FLAGS="-fno-rtti -msimd128 -O3" \
+            -DCMAKE_CXX_FLAGS="-fno-exceptions -fno-rtti -msimd128 -O3" \
             -DBUILD_TEST=OFF
           cmake --install injamm-build
 
@@ -637,15 +637,15 @@ jobs:
           cmake -B build-wasi -S . -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p1.cmake \
             -DCMAKE_PREFIX_PATH="$HOME/injamm-install;$HOME/vcpkg/installed/wasm32-wasip1" \
-            -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
+            -DCMAKE_CXX_FLAGS="-fno-exceptions -msimd128 -O3" \
             -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON \
-            -DBUILD_TEST=OFF
+            -DBUILD_TEST=ON
 
       - name: Build
         run: cmake --build build-wasi
 
       - name: Test
-        run: ctest --test-dir build-wasi -V
+        run: ctest --test-dir build-wasi --no-tests=error -V
 
   linux-wasip2:
     runs-on: ubuntu-latest
@@ -664,10 +664,10 @@ jobs:
           tar xzf /tmp/wasi-sdk.tar.gz -C /opt/wasi-sdk --strip-components=1
           /opt/wasi-sdk/bin/clang++ --version
 
-      - name: Install wasmedge
+      - name: Install wasmtime
         run: |
-          curl -sSf --max-time 300 https://raw.githubusercontent.com/WasmEdge/WasmEdge/master/utils/install_v2.sh | bash -s -- --version=0.17.1
-          echo "$HOME/.wasmedge/bin" >> $GITHUB_PATH
+          curl -sSf --max-time 300 https://wasmtime.dev/install.sh | bash -s -- --version v52.0.1
+          echo "$HOME/.wasmtime/bin" >> $GITHUB_PATH
 
       - name: Restore vcpkg cache
         uses: actions/cache@v4
@@ -695,7 +695,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p2.cmake \
             -DCMAKE_INSTALL_PREFIX=$HOME/injamm-install \
             -DCMAKE_PREFIX_PATH=$HOME/vcpkg/installed/wasm32-wasip2 \
-            -DCMAKE_CXX_FLAGS="-fno-rtti -msimd128 -O3" \
+            -DCMAKE_CXX_FLAGS="-fno-exceptions -fno-rtti -msimd128 -O3" \
             -DBUILD_TEST=OFF
           cmake --install injamm-build
 
@@ -704,15 +704,15 @@ jobs:
           cmake -B build-wasi-p2 -S . -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/opt/wasi-sdk/share/cmake/wasi-sdk-p2.cmake \
             -DCMAKE_PREFIX_PATH="$HOME/injamm-install;$HOME/vcpkg/installed/wasm32-wasip2" \
-            -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
+            -DCMAKE_CXX_FLAGS="-fno-exceptions -msimd128 -O3" \
             -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON \
-            -DBUILD_TEST=OFF
+            -DBUILD_TEST=ON
 
       - name: Build
         run: cmake --build build-wasi-p2
 
       - name: Test
-        run: ctest --test-dir build-wasi-p2 -V
+        run: ctest --test-dir build-wasi-p2 --no-tests=error -V
 
   macos:
     runs-on: macos-latest
@@ -765,7 +765,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   macos-no-enum:
     runs-on: macos-latest
@@ -819,7 +819,7 @@ jobs:
         run: cmake --build build-noenum
 
       - name: Test
-        run: ctest --test-dir build-noenum -V
+        run: ctest --test-dir build-noenum --no-tests=error -V
 
   clang-sanitizer:
     runs-on: ubuntu-latest
@@ -882,5 +882,5 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
