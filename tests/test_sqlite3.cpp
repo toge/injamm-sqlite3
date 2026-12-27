@@ -100,7 +100,7 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   // コンパイルエラーを含む partial は名前指定・sink 版ともに出力せずエラーを返す
   auto bad = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("bad", "Hello {{#if name}}");
   auto bad_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
-      "{{> bad}}", std::vector<injamm::detail::partial_entry>{std::move(bad)});
+      "prefix {{> bad}}", std::vector<injamm::detail::partial_entry>{std::move(bad)});
   int bad_chunks = 0;
   injamm::callback_sink bad_sink([&](std::string_view) { ++bad_chunks; });
   auto r_bad = bad_eng.render(row, "bad", bad_sink);
@@ -111,12 +111,39 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   auto r_bad_str = bad_eng.render(row, "bad");
   REQUIRE_FALSE(r_bad_str.has_value());
   CHECK(r_bad_str.error().ec == injamm::error_code::unexpected_end);
+  // 通常描画 ({{> bad}}) でも partial のコンパイルエラーが返る
+  auto r_bad_normal = bad_eng.render(row);
+  REQUIRE_FALSE(r_bad_normal.has_value());
+  CHECK(r_bad_normal.error().ec == injamm::error_code::unexpected_end);
+  // リテラル先行時も partial 到達前の部分出力をせず、out を変更しない
+  auto r_bad_normal_sink = bad_eng.render(row, bad_sink);
+  REQUIRE_FALSE(r_bad_normal_sink.has_value());
+  CHECK(r_bad_normal_sink.error().ec == injamm::error_code::unexpected_end);
+  bad_sink.flush();
+  CHECK(bad_chunks == 0);
+  std::string bad_out = "keep";
+  auto r_bad_out = bad_eng.render(row, bad_out);
+  REQUIRE_FALSE(r_bad_out.has_value());
+  CHECK(r_bad_out.error().ec == injamm::error_code::unexpected_end);
+  CHECK(bad_out == "keep");
+
+  // 未使用のコンパイルエラー partial は通常描画を壊さず、名前指定時のみエラーになる
+  auto good_partial = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("good", "ok");
+  auto unused_bad = injamm::make_partial<injamm::sqlite3::sqlite3_row_view>("unused_bad", "{{#if name}}");
+  auto mixed_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+      "{{> good}}", std::vector<injamm::detail::partial_entry>{std::move(good_partial), std::move(unused_bad)});
+  auto mixed_ok = mixed_eng.render(row);
+  REQUIRE(mixed_ok.has_value());
+  CHECK(*mixed_ok == "ok");
+  auto mixed_bad = mixed_eng.render(row, "unused_bad");
+  REQUIRE_FALSE(mixed_bad.has_value());
+  CHECK(mixed_bad.error().ec == injamm::error_code::unexpected_end);
 
   sqlite3_stmt* bad_rs_stmt = prepare(db, "SELECT name FROM users ORDER BY id");
   auto bad_rs = injamm::sqlite3::sqlite3_result{bad_rs_stmt};
   auto bad_rs_partial = injamm::make_partial<injamm::sqlite3::sqlite3_result>("bad_rs", "{{#.}}{{name}}{{/.}}{{#if x}}");
   auto bad_rs_eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(
-      "{{> bad_rs}}", std::vector<injamm::detail::partial_entry>{std::move(bad_rs_partial)});
+      "prefix {{> bad_rs}}", std::vector<injamm::detail::partial_entry>{std::move(bad_rs_partial)});
   int bad_rs_chunks = 0;
   injamm::callback_sink bad_rs_sink([&](std::string_view) { ++bad_rs_chunks; });
   auto r_bad_rs = bad_rs_eng.render(bad_rs, "bad_rs", bad_rs_sink);
@@ -124,6 +151,26 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   CHECK(r_bad_rs.error().ec == injamm::error_code::unexpected_end);
   bad_rs_sink.flush();
   CHECK(bad_rs_chunks == 0);
+  CHECK_FALSE(bad_rs.started_);
+
+  // 通常描画・通常 sink 描画でも partial のコンパイルエラーを返しカーソルを消費しない
+  auto r_bad_rs_normal = bad_rs_eng.render(bad_rs);
+  REQUIRE_FALSE(r_bad_rs_normal.has_value());
+  CHECK(r_bad_rs_normal.error().ec == injamm::error_code::unexpected_end);
+  CHECK_FALSE(bad_rs.started_);
+  int bad_rs_normal_chunks = 0;
+  injamm::callback_sink bad_rs_normal_sink([&](std::string_view) { ++bad_rs_normal_chunks; });
+  auto r_bad_rs_normal_sink = bad_rs_eng.render(bad_rs, bad_rs_normal_sink);
+  REQUIRE_FALSE(r_bad_rs_normal_sink.has_value());
+  CHECK(r_bad_rs_normal_sink.error().ec == injamm::error_code::unexpected_end);
+  bad_rs_normal_sink.flush();
+  CHECK(bad_rs_normal_chunks == 0);
+  CHECK_FALSE(bad_rs.started_);
+  std::string bad_rs_out = "keep";
+  auto r_bad_rs_out = bad_rs_eng.render(bad_rs, bad_rs_out);
+  REQUIRE_FALSE(r_bad_rs_out.has_value());
+  CHECK(r_bad_rs_out.error().ec == injamm::error_code::unexpected_end);
+  CHECK(bad_rs_out == "keep");
   CHECK_FALSE(bad_rs.started_);
   sqlite3_finalize(bad_rs_stmt);
 
@@ -652,6 +699,14 @@ TEST_CASE("runtime_engine API parity", "[sqlite3]") {
   eng_t move_assigned("y");
   move_assigned = std::move(assigned);
   check_hi(move_assigned);
+
+  // DAG の重複呼び出しも検証できる
+  auto dag_bc = injamm::detail::bc_compile<row_t>(
+      "{{#partialdef leaf}}L{{/partialdef}}{{> leaf}}{{> leaf}}");
+  injamm::sqlite3::runtime_engine<row_t> dag_eng(std::move(dag_bc));
+  auto dag_res = dag_eng.render(row);
+  REQUIRE(dag_res.has_value());
+  CHECK(*dag_res == "LL");
 
   // プリコンパイル済みバイトコードに含まれる partial の正規化と単独描画
   using result_t = injamm::sqlite3::sqlite3_result;
