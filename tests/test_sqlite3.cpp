@@ -25,6 +25,69 @@ sqlite3_stmt* prepare(const test_db& db, const char* sql) {
   return stmt;
 }
 
+TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
+  SECTION("null stmt is empty result") {
+    auto rs = injamm::sqlite3::sqlite3_result{nullptr};
+    CHECK_FALSE(rs.has_error());
+    auto it = rs.begin();
+    auto end = rs.end();
+    CHECK(it == end);
+    CHECK_FALSE(it != end);
+    CHECK(rs.last_rc() == SQLITE_DONE);
+    CHECK_FALSE(rs.has_error());
+  }
+
+  SECTION("sqlite3_step error is reported") {
+    test_db db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT abs(-9223372036854775808) AS v");
+    REQUIRE(stmt != nullptr);
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+    CHECK_FALSE(rs.has_error());
+
+    int rows = 0;
+    for (auto const& row : rs) {
+      (void)row;
+      ++rows;
+    }
+    CHECK(rows == 0);
+    CHECK(rs.last_rc() == SQLITE_ERROR);
+    CHECK(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+
+  SECTION("operator++ step error is reported") {
+    test_db db;
+    sqlite3_stmt* stmt = prepare(
+        db, "SELECT abs(v) AS v FROM (SELECT 1 AS v UNION ALL SELECT -9223372036854775808 AS v)");
+    REQUIRE(stmt != nullptr);
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+
+    int rows = 0;
+    for (auto const& row : rs) {
+      CHECK(row.find("v") == "1");
+      ++rows;
+    }
+    CHECK(rows == 1);
+    CHECK(rs.last_rc() == SQLITE_ERROR);
+    CHECK(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+
+  SECTION("runtime_engine render leaves step error inspectable") {
+    test_db db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT abs(-9223372036854775808) AS v");
+    REQUIRE(stmt != nullptr);
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+    auto eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("start{{#.}}{{v}}{{/.}}");
+    auto result = eng.render(rs);
+    REQUIRE(result.has_value());
+    CHECK(*result == "start");
+    CHECK(rs.last_rc() == SQLITE_ERROR);
+    CHECK(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+}
+
 // コンパイルエラーのあるテンプレートは render 前にエラーを返し out を変更しない
 TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   test_db db;
