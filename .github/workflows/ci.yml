@@ -664,10 +664,10 @@ jobs:
           tar xzf /tmp/wasi-sdk.tar.gz -C /opt/wasi-sdk --strip-components=1
           /opt/wasi-sdk/bin/clang++ --version
 
-      - name: Install wasmedge
+      - name: Install wasmtime
         run: |
-          curl -sSf --max-time 300 https://raw.githubusercontent.com/WasmEdge/WasmEdge/master/utils/install_v2.sh | bash -s -- --version=0.19.0
-          echo "$HOME/.wasmedge/bin" >> $GITHUB_PATH
+          curl -sSf --max-time 300 https://wasmtime.dev/install.sh | bash
+          echo "$HOME/.wasmtime/bin" >> $GITHUB_PATH
 
       - name: Restore vcpkg cache
         uses: actions/cache@v4

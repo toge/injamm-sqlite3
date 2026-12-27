@@ -82,7 +82,7 @@ cmake -B build-wasi -S . -G Ninja \
   -DCMAKE_CXX_FLAGS="-fno-exceptions" \
   -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON
 cmake --build build-wasi
-ctest --test-dir build-wasi --no-tests=error -V   # wasmedge 経由で .wasm を実行
+ctest --test-dir build-wasi --no-tests=error -V   # wasmtime / wasmedge 経由で .wasm を実行
 ```
 
 wasip2 の場合も同様ですが、`wasip1` を `wasip2` に、`wasi-sdk-p1.cmake` を `wasi-sdk-p2.cmake` に置き換えてください。
