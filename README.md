@@ -90,6 +90,7 @@ wasip2 の場合も同様ですが、`wasip1` を `wasip2` に、`wasi-sdk-p1.cm
 CMake オプション: `INJAMM_SQLITE3_FETCH_AMALGAMATION`(sqlite アマルガメーションを
 FetchContent で自動取得、デフォルト OFF)、`SQLITE3_AMALGAMATION_DIR`
 (手元のアマルガメーション展開ディレクトリを指定)、
+`SQLITE3_AMALGAMATION_YEAR`(取得 URL の年号、デフォルト 2026)、
 `SQLITE3_AMALGAMATION_VERSION` / `SQLITE3_AMALGAMATION_SHA256`
 (取得するバージョンとハッシュ、デフォルト 3.53.4)。
 
