@@ -96,7 +96,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   build-arm64:
     runs-on: ubuntu-24.04-arm
@@ -160,7 +160,7 @@ jobs:
         run: cmake --build build-arm64
 
       - name: Test
-        run: ctest --test-dir build-arm64 -V
+        run: ctest --test-dir build-arm64 --no-tests=error -V
 
   no-enum:
     runs-on: ubuntu-latest
@@ -225,7 +225,7 @@ jobs:
         run: cmake --build build-noenum
 
       - name: Test
-        run: ctest --test-dir build-noenum -V
+        run: ctest --test-dir build-noenum --no-tests=error -V
 
   sanitizer:
     runs-on: ubuntu-latest
@@ -290,7 +290,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   windows-msvc:
     runs-on: windows-latest
@@ -335,7 +335,7 @@ jobs:
         run: cmake --build build --config Release
 
       - name: Test
-        run: ctest --test-dir build -V -C Release
+        run: ctest --test-dir build --no-tests=error -V -C Release
 
   windows-no-enum:
     runs-on: windows-latest
@@ -380,7 +380,7 @@ jobs:
         run: cmake --build build-noenum --config Release
 
       - name: Test
-        run: ctest --test-dir build-noenum -V -C Release
+        run: ctest --test-dir build-noenum --no-tests=error -V -C Release
 
   linux-clang:
     runs-on: ubuntu-latest
@@ -451,7 +451,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   clang-no-enum:
     runs-on: ubuntu-latest
@@ -514,7 +514,7 @@ jobs:
         run: cmake --build build-noenum
 
       - name: Test
-        run: ctest --test-dir build-noenum -V
+        run: ctest --test-dir build-noenum --no-tests=error -V
 
   emscripten:
     runs-on: ubuntu-latest
@@ -577,7 +577,7 @@ jobs:
       - name: Test
         run: |
           source /opt/emsdk/emsdk_env.sh
-          ctest --test-dir build -V
+          ctest --test-dir build --no-tests=error -V
 
   linux-wasip1:
     runs-on: ubuntu-latest
@@ -765,7 +765,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
   macos-no-enum:
     runs-on: macos-latest
@@ -819,7 +819,7 @@ jobs:
         run: cmake --build build-noenum
 
       - name: Test
-        run: ctest --test-dir build-noenum -V
+        run: ctest --test-dir build-noenum --no-tests=error -V
 
   clang-sanitizer:
     runs-on: ubuntu-latest
@@ -882,5 +882,5 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build -V
+        run: ctest --test-dir build --no-tests=error -V
 
