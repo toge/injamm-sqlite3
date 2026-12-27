@@ -16,7 +16,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # wasmedge は wasip1 のフォールバックとして使用する
     add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMEDGE_EXECUTABLE} $<TARGET_FILE:injamm-sqlite3_test_wasi>)
   else()
-    message(STATUS "wasmtime/wasmedge not found: injamm-sqlite3_test_wasi will not run under ctest (run manually: wasmtime run $<TARGET_FILE:injamm-sqlite3_test_wasi>)")
+    message(STATUS "wasmtime/wasmedge not found: injamm-sqlite3_test_wasi will not run under ctest (run manually: wasmtime run ./injamm-sqlite3_test_wasi)")
   endif()
   # WASI ビルドでは hosted なテスト/ベンチはスキップ
   return()
