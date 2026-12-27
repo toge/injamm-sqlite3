@@ -639,13 +639,13 @@ jobs:
             -DCMAKE_PREFIX_PATH="$HOME/injamm-install;$HOME/vcpkg/installed/wasm32-wasip1" \
             -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
             -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON \
-            -DBUILD_TEST=OFF
+            -DBUILD_TEST=ON
 
       - name: Build
         run: cmake --build build-wasi
 
       - name: Test
-        run: ctest --test-dir build-wasi -V
+        run: ctest --test-dir build-wasi --no-tests=error -V
 
   linux-wasip2:
     runs-on: ubuntu-latest
@@ -706,13 +706,13 @@ jobs:
             -DCMAKE_PREFIX_PATH="$HOME/injamm-install;$HOME/vcpkg/installed/wasm32-wasip2" \
             -DCMAKE_CXX_FLAGS="-msimd128 -O3" \
             -DINJAMM_SQLITE3_FETCH_AMALGAMATION=ON \
-            -DBUILD_TEST=OFF
+            -DBUILD_TEST=ON
 
       - name: Build
         run: cmake --build build-wasi-p2
 
       - name: Test
-        run: ctest --test-dir build-wasi-p2 -V
+        run: ctest --test-dir build-wasi-p2 --no-tests=error -V
 
   macos:
     runs-on: macos-latest
