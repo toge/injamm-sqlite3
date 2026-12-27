@@ -13,9 +13,11 @@
 #include <injamm/sqlite3/concept.hpp>
 #include <injamm/sqlite3/executor.hpp>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -30,6 +32,9 @@ class runtime_engine {
   injamm::detail::bytecode bc_;
   // 前回レンダリングの出力サイズ（次回 reserve のヒント。relaxed で十分）
   mutable std::atomic<std::size_t> last_size_{0};
+  // 呼び出される partial のコンパイルエラー検証結果（構築後不変なのでキャッシュ）
+  std::optional<error_ctx> partial_render_error_;
+  std::vector<std::pair<injamm::detail::bytecode const*, error_ctx>> partial_errors_;
 
   // 名前付き partial のバイトコードを解決する（local は対象外）
   [[nodiscard]] expected<injamm::detail::bytecode const*> find_partial(std::string_view partial_name) const {
@@ -44,32 +49,80 @@ class runtime_engine {
     if (!it->bc) {
       return std::unexpected(error_ctx{0, error_code::syntax_error, "partial body not compiled"});
     }
-    if (auto r = validate_called_partials(*it->bc); !r) {
-      return std::unexpected(r.error());
+    if (auto err = cached_partial_error(it->bc.get())) {
+      return std::unexpected(*err);
     }
     return it->bc.get();
   }
 
-  // 実行前に、呼び出される partial のコンパイルエラーを検出する（部分出力を防ぐ）
-  [[nodiscard]] expected<void> validate_called_partials(injamm::detail::bytecode const& bc, int depth = 0) const {
+  // 呼び出される partial のコンパイルエラーを、訪問済み集合付きで検出する（循環・DAG 対応）
+  [[nodiscard]] static std::optional<error_ctx> find_called_partial_error(
+      injamm::detail::bytecode const& bc, int depth,
+      std::unordered_set<injamm::detail::bytecode const*>& visited) {
     if (bc.error.ec != error_code::none) {
-      return std::unexpected(bc.error);
+      return bc.error;
+    }
+    if (!visited.insert(&bc).second) {
+      return std::nullopt;
     }
     if (depth > injamm::detail::bytecode::max_partial_scope_depth) {
-      return std::unexpected(error_ctx{0, error_code::syntax_error, "partial nesting too deep"});
+      return error_ctx{0, error_code::syntax_error, "partial nesting too deep"};
     }
     for (auto const& instr : bc.instructions) {
-      if (instr.op != injamm::detail::bc_opcode::call_partial) continue;
+      if (instr.op != injamm::detail::bc_opcode::call_partial) {
+        continue;
+      }
       if (instr.operand >= bc.partial_entries.size()) {
-        return std::unexpected(error_ctx{0, error_code::syntax_error});
+        return error_ctx{0, error_code::syntax_error};
       }
       auto const& entry = bc.partial_entries[instr.operand];
       if (!entry.bc) {
-        return std::unexpected(error_ctx{0, error_code::syntax_error});
+        return error_ctx{0, error_code::syntax_error};
       }
-      if (auto r = validate_called_partials(*entry.bc, depth + 1); !r) {
-        return std::unexpected(r.error());
+      if (auto err = find_called_partial_error(*entry.bc, depth + 1, visited)) {
+        return err;
       }
+    }
+    return std::nullopt;
+  }
+
+  // 構築時に1回だけ partial のコンパイルエラーを検証してキャッシュする
+  void rebuild_validation_cache() {
+    partial_render_error_.reset();
+    partial_errors_.clear();
+    if (bc_.error.ec != error_code::none) {
+      return;
+    }
+    {
+      std::unordered_set<injamm::detail::bytecode const*> visited;
+      partial_render_error_ = find_called_partial_error(bc_, 0, visited);
+    }
+    for (auto const& entry : bc_.partial_entries) {
+      if (!entry.bc) {
+        continue;
+      }
+      std::unordered_set<injamm::detail::bytecode const*> visited;
+      if (auto err = find_called_partial_error(*entry.bc, 0, visited)) {
+        partial_errors_.emplace_back(entry.bc.get(), *err);
+      }
+    }
+  }
+
+  [[nodiscard]] std::optional<error_ctx> cached_partial_error(injamm::detail::bytecode const* bc) const {
+    for (auto const& [ptr, err] : partial_errors_) {
+      if (ptr == bc) {
+        return err;
+      }
+    }
+    return std::nullopt;
+  }
+
+  [[nodiscard]] expected<void> precheck_render() const {
+    if (bc_.error.ec != error_code::none) {
+      return std::unexpected(bc_.error);
+    }
+    if (partial_render_error_) {
+      return std::unexpected(*partial_render_error_);
     }
     return {};
   }
@@ -78,33 +131,46 @@ public:
   runtime_engine() = delete;
 
   // atomic メンバによる暗黙削除を避けるためコピー/ムーブを明示定義（ヒントは引き継ぐ）
-  runtime_engine(runtime_engine const& o) : bc_(o.bc_), last_size_(o.last_size_.load(std::memory_order_relaxed)) {}
-  runtime_engine(runtime_engine&& o) noexcept : bc_(std::move(o.bc_)), last_size_(o.last_size_.load(std::memory_order_relaxed)) {}
+  runtime_engine(runtime_engine const& o)
+      : bc_(o.bc_), last_size_(o.last_size_.load(std::memory_order_relaxed)), partial_render_error_(o.partial_render_error_), partial_errors_(o.partial_errors_) {}
+  runtime_engine(runtime_engine&& o) noexcept
+      : bc_(std::move(o.bc_)), last_size_(o.last_size_.load(std::memory_order_relaxed)),
+        partial_render_error_(std::move(o.partial_render_error_)), partial_errors_(std::move(o.partial_errors_)) {}
   runtime_engine& operator=(runtime_engine const& o) {
     bc_ = o.bc_;
     last_size_.store(o.last_size_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    partial_render_error_ = o.partial_render_error_;
+    partial_errors_ = o.partial_errors_;
     return *this;
   }
   runtime_engine& operator=(runtime_engine&& o) noexcept {
     bc_ = std::move(o.bc_);
     last_size_.store(o.last_size_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    partial_render_error_ = std::move(o.partial_render_error_);
+    partial_errors_ = std::move(o.partial_errors_);
     return *this;
   }
 
   // テンプレートをコンパイルしてバイトコードを構築する
   explicit runtime_engine(const std::string_view tmpl, const bool trim_blocks = false, const bool lstrip_blocks = false)
-    : bc_(injamm::detail::bc_compile<T>(tmpl, trim_blocks, lstrip_blocks)) {}
+    : bc_(injamm::detail::bc_compile<T>(tmpl, trim_blocks, lstrip_blocks)) {
+    rebuild_validation_cache();
+  }
 
   // ConstMap 経由の @var 展開付き構築 — 本体 engine<T>(tmpl, consts) に追従
   template <class ConstMap>
   explicit runtime_engine(const std::string_view tmpl, ConstMap const& consts, const bool trim_blocks = false,
                           const bool lstrip_blocks = false)
-      : bc_(injamm::detail::bc_compile<T>(tmpl, consts, trim_blocks, lstrip_blocks)) {}
+      : bc_(injamm::detail::bc_compile<T>(tmpl, consts, trim_blocks, lstrip_blocks)) {
+    rebuild_validation_cache();
+  }
 
   // partial レジストリ付き構築 — 本体 engine<T>(tmpl, partials) に追従 ({{> name}} 用)
   explicit runtime_engine(const std::string_view tmpl, std::vector<injamm::detail::partial_entry> partials,
                           const bool trim_blocks = false, const bool lstrip_blocks = false)
-      : bc_(injamm::detail::bc_compile<T>(tmpl, std::move(partials), trim_blocks, lstrip_blocks)) {}
+      : bc_(injamm::detail::bc_compile<T>(tmpl, std::move(partials), trim_blocks, lstrip_blocks)) {
+    rebuild_validation_cache();
+  }
 
   // プリコンパイル済みバイトコードから構築（デシリアライズ用）
   explicit runtime_engine(injamm::detail::bytecode bc) : bc_(std::move(bc)) {
@@ -118,14 +184,16 @@ public:
 #if INJAMM_HAS_EXCEPTIONS
     } catch (std::bad_alloc const&) {
       bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
+      return;
     }
 #endif
+    rebuild_validation_cache();
   }
 
   // 値をレンダリングし、結果文字列を返す
   // コンパイルエラー・ランタイムエラー時は unexpected(error_ctx) を返す（例外送出は禁止）
   [[nodiscard]] expected<std::string> render(T const& value) const {
-    if (auto err = validate_called_partials(bc_); !err) {
+    if (auto err = precheck_render(); !err) {
       return std::unexpected(err.error());
     }
     // 前回の実測出力サイズを reserve ヒントとして渡し、レンダリング中の再確保を防ぐ
@@ -148,7 +216,7 @@ public:
   // 値をレンダリングし、out をクリアした上で結果文字列を書き込む（本体 bc_execute_into の仕様）
   // コンパイルエラー時は out を変更せず、ランタイムエラー時も含め unexpected(error_ctx) を返す（例外送出は禁止）
   [[nodiscard]] expected<void> render(T const& value, std::string& out) const {
-    if (auto err = validate_called_partials(bc_); !err) {
+    if (auto err = precheck_render(); !err) {
       return std::unexpected(err.error());
     }
     return detail::bc_execute_into(bc_, value, out);
@@ -158,7 +226,7 @@ public:
   template <class Sink>
     requires detail::output_sink<Sink> && (!std::same_as<std::remove_cvref_t<Sink>, std::string>)
   [[nodiscard]] expected<void> render(T const& value, Sink& sink) const {
-    if (auto err = validate_called_partials(bc_); !err) {
+    if (auto err = precheck_render(); !err) {
       return std::unexpected(err.error());
     }
     return detail::bc_execute_into_sink(bc_, value, sink);
