@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(injamm-sqlite3 VERSION 0.1.0 LANGUAGES C CXX)
+project(injamm-sqlite3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -126,15 +126,8 @@ configure_package_config_file(
   ${CMAKE_CURRENT_BINARY_DIR}/injamm-sqlite3Config.cmake
   INSTALL_DESTINATION ${CMAKE_INSTALL_DATADIR}/injamm-sqlite3
 )
-write_basic_package_version_file(
-  ${CMAKE_CURRENT_BINARY_DIR}/injamm-sqlite3ConfigVersion.cmake
-  VERSION ${PROJECT_VERSION}
-  COMPATIBILITY SameMajorVersion
-)
 install(
-  FILES
-    ${CMAKE_CURRENT_BINARY_DIR}/injamm-sqlite3Config.cmake
-    ${CMAKE_CURRENT_BINARY_DIR}/injamm-sqlite3ConfigVersion.cmake
+  FILES ${CMAKE_CURRENT_BINARY_DIR}/injamm-sqlite3Config.cmake
   DESTINATION ${CMAKE_INSTALL_DATADIR}/injamm-sqlite3
 )
 
