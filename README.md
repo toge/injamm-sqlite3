@@ -126,7 +126,10 @@ auto eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(
 );
 auto html = eng.render(rows);
 // → "<ul><li>Alice</li><li>Bob</li></ul>"
+// sqlite3_step のエラーは rows.last_rc() / rows.has_error() で確認できる
 ```
+
+`sqlite3_result{nullptr}` は空結果として安全に反復でき、`begin()` が `sqlite3_step` を呼ぶことはありません。
 
 ## 制限
 

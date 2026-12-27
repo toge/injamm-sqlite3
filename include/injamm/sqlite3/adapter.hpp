@@ -91,11 +91,21 @@ struct sqlite3_row_view {
 struct sqlite3_result {
   sqlite3_stmt* stmt_ = nullptr;
   mutable bool started_ = false;
+  // 最後の sqlite3_step 戻り値（未実行時は SQLITE_OK）
+  mutable int last_rc_ = SQLITE_OK;
   // 列名キャッシュ（クエリ単位で共有、遅延構築）
   mutable std::vector<std::string_view> col_names_;
   mutable bool col_names_cached_ = false;
 
   explicit sqlite3_result(sqlite3_stmt* stmt) noexcept : stmt_(stmt), started_(false) {}
+
+  // 最後の sqlite3_step ステータスを返す（SQLITE_OK / SQLITE_ROW / SQLITE_DONE / エラーコード）
+  [[nodiscard]] int last_rc() const noexcept { return last_rc_; }
+
+  // sqlite3_step が SQLITE_ERROR 等のエラーを返したか
+  [[nodiscard]] bool has_error() const noexcept {
+    return last_rc_ != SQLITE_OK && last_rc_ != SQLITE_ROW && last_rc_ != SQLITE_DONE;
+  }
 
   // 列名キャッシュを取得（必要なら構築）
   std::vector<std::string_view> const* col_names_ptr() const {
@@ -121,17 +131,21 @@ struct sqlite3_result {
     int rc_ = SQLITE_DONE;
     sqlite3_row_view current_;
     std::vector<std::string_view> const* shared_names_ = nullptr;
+    int* last_rc_ptr_ = nullptr;
 
     iterator() = default;
-    iterator(sqlite3_stmt* stmt, int rc, sqlite3_row_view cur, std::vector<std::string_view> const* shared) noexcept
-        : stmt_(stmt), rc_(rc), current_(std::move(cur)), shared_names_(shared) {}
+    iterator(sqlite3_stmt* stmt, int rc, sqlite3_row_view cur, std::vector<std::string_view> const* shared,
+             int* last_rc_ptr = nullptr) noexcept
+        : stmt_(stmt), rc_(rc), current_(std::move(cur)), shared_names_(shared), last_rc_ptr_(last_rc_ptr) {}
 
     iterator& operator++() noexcept {
       if (!stmt_) {
         rc_ = SQLITE_DONE;
+        if (last_rc_ptr_) *last_rc_ptr_ = rc_;
         return *this;
       }
       rc_ = sqlite3_step(stmt_);
+      if (last_rc_ptr_) *last_rc_ptr_ = rc_;
       // 新しい行ビューは同じ共有キャッシュを参照する
       current_ = sqlite3_row_view{stmt_, shared_names_};
       return *this;
@@ -146,8 +160,12 @@ struct sqlite3_result {
     assert(!started_ && "sqlite3_result::begin() called twice; forward-only cursor cannot be rewound");
     started_ = true;
     auto* names = col_names_ptr();
-    int rc = sqlite3_step(stmt_);
-    return iterator{stmt_, rc, sqlite3_row_view{stmt_, names}, names};
+    if (!stmt_) {
+      last_rc_ = SQLITE_DONE;
+      return iterator{nullptr, SQLITE_DONE, sqlite3_row_view{nullptr, names}, names, &last_rc_};
+    }
+    last_rc_ = sqlite3_step(stmt_);
+    return iterator{stmt_, last_rc_, sqlite3_row_view{stmt_, names}, names, &last_rc_};
   }
   sentinel end() const noexcept { return {}; }
 };
