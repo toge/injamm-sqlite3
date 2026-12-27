@@ -666,7 +666,7 @@ jobs:
 
       - name: Install wasmtime
         run: |
-          curl -sSf --max-time 300 https://wasmtime.dev/install.sh | bash
+          curl -sSf --max-time 300 https://wasmtime.dev/install.sh | bash -s -- --version v52.0.1
           echo "$HOME/.wasmtime/bin" >> $GITHUB_PATH
 
       - name: Restore vcpkg cache

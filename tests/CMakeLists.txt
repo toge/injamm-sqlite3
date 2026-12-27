@@ -11,12 +11,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   find_program(WASMEDGE_EXECUTABLE wasmedge)
   if(WASMTIME_EXECUTABLE)
     # wasip2 のコンポーネントモデルバイナリを実行できる wasmtime を優先する
-    add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMTIME_EXECUTABLE} run injamm-sqlite3_test_wasi)
+    add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMTIME_EXECUTABLE} run $<TARGET_FILE:injamm-sqlite3_test_wasi>)
   elseif(WASMEDGE_EXECUTABLE)
-    # wasmedge で実行する場合はコンポーネントモデルを有効化する
-    add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMEDGE_EXECUTABLE} --enable-component injamm-sqlite3_test_wasi)
+    # wasmedge は wasip1 のフォールバックとして使用する
+    add_test(NAME injamm-sqlite3_test_wasi COMMAND ${WASMEDGE_EXECUTABLE} $<TARGET_FILE:injamm-sqlite3_test_wasi>)
   else()
-    message(STATUS "wasmtime/wasmedge not found: injamm-sqlite3_test_wasi will not run under ctest (run manually: wasmtime run ./injamm-sqlite3_test_wasi)")
+    message(STATUS "wasmtime/wasmedge not found: injamm-sqlite3_test_wasi will not run under ctest (run manually: wasmtime run $<TARGET_FILE:injamm-sqlite3_test_wasi>)")
   endif()
   # WASI ビルドでは hosted なテスト/ベンチはスキップ
   return()
