@@ -70,23 +70,20 @@ struct sqlite3_row_view {
     }
     if (idx == -1) return {};
     auto t = sqlite3_column_type(stmt_, idx);
+    auto format_num = [&](auto val) -> std::string_view {
+      auto& buf = num_buf_[next_num_slot_];
+      next_num_slot_ = (next_num_slot_ + 1) % num_buf_slots;
+      auto [p, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), val);
+      if (ec != std::errc{}) {
+        return {};
+      }
+      return std::string_view{buf.data(), static_cast<std::size_t>(p - buf.data())};
+    };
     switch (t) {
-      case SQLITE_INTEGER: {
-        auto val = sqlite3_column_int64(stmt_, idx);
-        auto& buf = num_buf_[next_num_slot_];
-        next_num_slot_ = (next_num_slot_ + 1) % num_buf_slots;
-        auto [p, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), val);
-        if (ec != std::errc{}) return {};
-        return std::string_view{buf.data(), static_cast<std::size_t>(p - buf.data())};
-      }
-      case SQLITE_FLOAT: {
-        auto val = sqlite3_column_double(stmt_, idx);
-        auto& buf = num_buf_[next_num_slot_];
-        next_num_slot_ = (next_num_slot_ + 1) % num_buf_slots;
-        auto [p, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), val);
-        if (ec != std::errc{}) return {};
-        return std::string_view{buf.data(), static_cast<std::size_t>(p - buf.data())};
-      }
+      case SQLITE_INTEGER:
+        return format_num(sqlite3_column_int64(stmt_, idx));
+      case SQLITE_FLOAT:
+        return format_num(sqlite3_column_double(stmt_, idx));
       case SQLITE_TEXT: {
         auto text = sqlite3_column_text(stmt_, idx);
         auto len = sqlite3_column_bytes(stmt_, idx);

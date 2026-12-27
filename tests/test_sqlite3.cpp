@@ -322,6 +322,20 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     REQUIRE(r_lt.has_value());
     CHECK(*r_lt == "lt");
     sqlite3_finalize(stmt);
+
+    sqlite3_stmt* fstmt = prepare(db, "SELECT CAST(1.5 AS REAL) AS x, CAST(2.5 AS REAL) AS y");
+    REQUIRE(sqlite3_step(fstmt) == SQLITE_ROW);
+    auto frow = injamm::sqlite3::sqlite3_row_view{fstmt};
+    auto x    = frow.find("x");
+    auto y    = frow.find("y");
+    CHECK(x == "1.5");
+    CHECK(y == "2.5");
+    auto feng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+        "{{#if x == y}}same{{else}}diff{{/if}}");
+    auto fr = feng.render(frow);
+    REQUIRE(fr.has_value());
+    CHECK(*fr == "diff");
+    sqlite3_finalize(fstmt);
   }
 
   // BLOB 列は未対応として空ビューになる
