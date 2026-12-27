@@ -2,10 +2,12 @@
 
 #include <injamm/sqlite3/concept.hpp>
 #include <sqlite3.h>
+#include <array>
 #include <cassert>
 #include <charconv>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace injamm::sqlite3 {
@@ -20,8 +22,12 @@ struct sqlite3_row_view {
   // 単独利用時のローカルキャッシュ（最初の find で構築、行ごとに 1 回）
   mutable std::vector<std::string_view> local_names_;
   mutable int local_ncols_ = -1;
-  // INTEGER/FLOAT を文字列化する際の作業バッファ（行ごとに独立）
-  mutable char num_buf_[64] = {};
+  // INTEGER/FLOAT を文字列化するリングバッファ（行ごとに独立、直近 4 値を保持）。
+  // 同一行の比較式で 2 列以上を同時参照しても上書きされない。
+  // 5 値以上を同時に保持すると古い string_view から順に上書きされる。
+  static constexpr std::size_t num_buf_slots = 4;
+  mutable std::array<std::array<char, 64>, num_buf_slots> num_buf_{};
+  mutable std::size_t next_num_slot_ = 0;
 
   sqlite3_row_view() = default;
   explicit sqlite3_row_view(sqlite3_stmt* stmt) noexcept : stmt_(stmt) {}
@@ -30,7 +36,8 @@ struct sqlite3_row_view {
 
   // 列名 key に対応する値を文字列ビューで返す。見つからなければ空ビューを返す。
   // TEXT は sqlite 内部バッファを直接参照、INTEGER/FLOAT は to_chars で
-  // num_buf_ に書き出して返す（呼び出しごとに上書き、即時消費前提）。
+  // リングバッファに書き出して返す。
+  // NULL と BLOB（およびその他型）は空ビューを返す。
   std::string_view find(const std::string_view key) const {
     if (!stmt_) return {};
     int idx = -1;
@@ -63,23 +70,28 @@ struct sqlite3_row_view {
     }
     if (idx == -1) return {};
     auto t = sqlite3_column_type(stmt_, idx);
+    auto format_num = [&](auto val) -> std::string_view {
+      auto& buf = num_buf_[next_num_slot_];
+      next_num_slot_ = (next_num_slot_ + 1) % num_buf_slots;
+      auto [p, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), val);
+      if (ec != std::errc{}) {
+        return {};
+      }
+      return std::string_view{buf.data(), static_cast<std::size_t>(p - buf.data())};
+    };
     switch (t) {
-      case SQLITE_INTEGER: {
-        auto val = sqlite3_column_int64(stmt_, idx);
-        auto [p, ec] = std::to_chars(num_buf_, num_buf_ + sizeof(num_buf_), val);
-        return std::string_view{num_buf_, static_cast<std::size_t>(p - num_buf_)};
-      }
-      case SQLITE_FLOAT: {
-        auto val = sqlite3_column_double(stmt_, idx);
-        auto [p, ec] = std::to_chars(num_buf_, num_buf_ + sizeof(num_buf_), val);
-        return std::string_view{num_buf_, static_cast<std::size_t>(p - num_buf_)};
-      }
+      case SQLITE_INTEGER:
+        return format_num(sqlite3_column_int64(stmt_, idx));
+      case SQLITE_FLOAT:
+        return format_num(sqlite3_column_double(stmt_, idx));
       case SQLITE_TEXT: {
         auto text = sqlite3_column_text(stmt_, idx);
         auto len = sqlite3_column_bytes(stmt_, idx);
         if (!text) return {};
         return std::string_view{reinterpret_cast<const char*>(text), static_cast<std::size_t>(len)};
       }
+      case SQLITE_NULL:
+      case SQLITE_BLOB:
       default:
         return {};
     }

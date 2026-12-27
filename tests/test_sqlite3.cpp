@@ -298,6 +298,61 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
+  // 同一行の数値列 2 つを同時参照してもリングバッファで上書きされない
+  SECTION("numeric columns comparison does not alias buffers") {
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT 1 AS a, 2 AS b");
+    REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+
+    auto row = injamm::sqlite3::sqlite3_row_view{stmt};
+    auto a   = row.find("a");
+    auto b   = row.find("b");
+    CHECK(a == "1");
+    CHECK(b == "2");
+
+    auto eng_eq = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+        "{{#if a == b}}same{{else}}diff{{/if}}");
+    auto r_eq = eng_eq.render(row);
+    REQUIRE(r_eq.has_value());
+    CHECK(*r_eq == "diff");
+
+    auto eng_lt = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+        "{{#if a < b}}lt{{else}}ge{{/if}}");
+    auto r_lt = eng_lt.render(row);
+    REQUIRE(r_lt.has_value());
+    CHECK(*r_lt == "lt");
+    sqlite3_finalize(stmt);
+
+    sqlite3_stmt* fstmt = prepare(db, "SELECT CAST(1.5 AS REAL) AS x, CAST(2.5 AS REAL) AS y");
+    REQUIRE(sqlite3_step(fstmt) == SQLITE_ROW);
+    auto frow = injamm::sqlite3::sqlite3_row_view{fstmt};
+    auto x    = frow.find("x");
+    auto y    = frow.find("y");
+    CHECK(x == "1.5");
+    CHECK(y == "2.5");
+    auto feng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>(
+        "{{#if x == y}}same{{else}}diff{{/if}}");
+    auto fr = feng.render(frow);
+    REQUIRE(fr.has_value());
+    CHECK(*fr == "diff");
+    sqlite3_finalize(fstmt);
+  }
+
+  // BLOB 列は未対応として空ビューになる
+  SECTION("BLOB column renders empty") {
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT x'4142' AS blob_val");
+    REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+
+    auto row = injamm::sqlite3::sqlite3_row_view{stmt};
+    CHECK(row.find("blob_val").empty());
+    auto eng = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>("[{{blob_val}}]");
+    auto result = eng.render(row);
+    REQUIRE(result.has_value());
+    CHECK(*result == "[]");
+    sqlite3_finalize(stmt);
+  }
+
   // 非空テキスト列は if セクションで真と判定される
   SECTION("text column truthiness works in if") {
     test_db       db;
