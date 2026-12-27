@@ -147,6 +147,8 @@ auto html = eng.render(rows);
 | `{{loop.is_even}}` / `{{loop.is_odd}}` | ✅ | `index % 2` による偶奇判定（`{{#loop.is_even}}` / `{{^loop.is_odd}}` 等も対応、2026-08-22 追加） |
 | `{{loop.size}}` | ❌ | 事前カウントなし |
 | `{{#if age > 18}}` | ✅ | 整数として解釈できる文字列は数値比較（本体側で対応） |
+| `SQLITE_NULL` 列 | ✅ | 空文字列として扱う |
+| `SQLITE_BLOB` 列 | ❌ | 未対応。空文字列として扱う |
 | 整数フィルタ (`hex`, `zerofill` 等) | ✅ | 実行時に文字列→整数変換して適用 |
 | 文字列フィルタ `urlencode` / `strip` 等 | ✅ | 本体の `filters.hpp` に委譲（`urlencode` は 2026-08-22 追加） |
 | セクションフィルタ `take` / `skip` / `stride` / `join` | ✅ | 前方カーソルの 1 回走査でストリーミング適用（`take` 上限後は後続行を先読みしない） |
