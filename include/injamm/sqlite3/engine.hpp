@@ -44,10 +44,34 @@ class runtime_engine {
     if (!it->bc) {
       return std::unexpected(error_ctx{0, error_code::syntax_error, "partial body not compiled"});
     }
-    if (it->bc->error.ec != error_code::none) {
-      return std::unexpected(it->bc->error);
+    if (auto r = validate_called_partials(*it->bc); !r) {
+      return std::unexpected(r.error());
     }
     return it->bc.get();
+  }
+
+  // 実行前に、呼び出される partial のコンパイルエラーを検出する（部分出力を防ぐ）
+  [[nodiscard]] expected<void> validate_called_partials(injamm::detail::bytecode const& bc, int depth = 0) const {
+    if (bc.error.ec != error_code::none) {
+      return std::unexpected(bc.error);
+    }
+    if (depth > injamm::detail::bytecode::max_partial_scope_depth) {
+      return std::unexpected(error_ctx{0, error_code::syntax_error, "partial nesting too deep"});
+    }
+    for (auto const& instr : bc.instructions) {
+      if (instr.op != injamm::detail::bc_opcode::call_partial) continue;
+      if (instr.operand >= bc.partial_entries.size()) {
+        return std::unexpected(error_ctx{0, error_code::syntax_error});
+      }
+      auto const& entry = bc.partial_entries[instr.operand];
+      if (!entry.bc) {
+        return std::unexpected(error_ctx{0, error_code::syntax_error});
+      }
+      if (auto r = validate_called_partials(*entry.bc, depth + 1); !r) {
+        return std::unexpected(r.error());
+      }
+    }
+    return {};
   }
 
 public:
@@ -101,8 +125,8 @@ public:
   // 値をレンダリングし、結果文字列を返す
   // コンパイルエラー・ランタイムエラー時は unexpected(error_ctx) を返す（例外送出は禁止）
   [[nodiscard]] expected<std::string> render(T const& value) const {
-    if (bc_.error.ec != error_code::none) {
-      return std::unexpected(bc_.error);
+    if (auto err = validate_called_partials(bc_); !err) {
+      return std::unexpected(err.error());
     }
     // 前回の実測出力サイズを reserve ヒントとして渡し、レンダリング中の再確保を防ぐ
     auto r = detail::bc_execute(bc_, value, last_size_.load(std::memory_order_relaxed));
@@ -124,8 +148,8 @@ public:
   // 値をレンダリングし、out をクリアした上で結果文字列を書き込む（本体 bc_execute_into の仕様）
   // コンパイルエラー時は out を変更せず、ランタイムエラー時も含め unexpected(error_ctx) を返す（例外送出は禁止）
   [[nodiscard]] expected<void> render(T const& value, std::string& out) const {
-    if (bc_.error.ec != error_code::none) {
-      return std::unexpected(bc_.error);
+    if (auto err = validate_called_partials(bc_); !err) {
+      return std::unexpected(err.error());
     }
     return detail::bc_execute_into(bc_, value, out);
   }
@@ -134,8 +158,8 @@ public:
   template <class Sink>
     requires detail::output_sink<Sink> && (!std::same_as<std::remove_cvref_t<Sink>, std::string>)
   [[nodiscard]] expected<void> render(T const& value, Sink& sink) const {
-    if (bc_.error.ec != error_code::none) {
-      return std::unexpected(bc_.error);
+    if (auto err = validate_called_partials(bc_); !err) {
+      return std::unexpected(err.error());
     }
     return detail::bc_execute_into_sink(bc_, value, sink);
   }
