@@ -35,6 +35,7 @@ find_package(fmt CONFIG QUIET)
 find_package(injamm CONFIG REQUIRED)
 
 option(BUILD_TEST "Build tests" ON)
+option(BUILD_BENCH "Build benchmarks" OFF)
 option(INJAMM_SQLITE3_FETCH_AMALGAMATION "Fetch sqlite3 amalgamation (WASI only, when unofficial-sqlite3 is unavailable)" OFF)
 set(SQLITE3_AMALGAMATION_DIR "" CACHE PATH "Directory containing sqlite3.c/sqlite3.h amalgamation (WASI only)")
 set(SQLITE3_AMALGAMATION_VERSION "3530400" CACHE STRING "sqlite3 amalgamation version to fetch (WASI only)")

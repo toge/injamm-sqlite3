@@ -47,7 +47,7 @@ cmake --build build --parallel
 ctest --test-dir build
 ```
 
-CMake オプション: `BUILD_TEST`(デフォルト ON)。
+CMake オプション: `BUILD_TEST`(デフォルト ON)、`BUILD_BENCH`(デフォルト OFF)。
 
 ## WASI (wasip1) ビルド
 
@@ -189,9 +189,9 @@ GCC では core と共通の computed-goto (threaded) dispatch が自動有効�
 ### 実行方法
 
 ```sh
-cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=~/vm/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_PREFIX_PATH=$HOME/.local/injamm
+cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=~/vm/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_PREFIX_PATH=$HOME/.local/injamm -DBUILD_BENCH=ON
 cmake --build build --parallel
-ctest -R bench_vs -V        # または ./build/tests/injamm-sqlite3_bench_vs
+ctest --test-dir build -R "benchmark|sqlite vs container" -V        # または ./build/tests/injamm-sqlite3_bench_vs
 # Catch2 オプション: --benchmark-samples 100 --benchmark-warmup-time 100
 ```
 
