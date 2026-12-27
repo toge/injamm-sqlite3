@@ -26,7 +26,7 @@ eng.render(sqlite3_row_view{stmt});
 - [injamm](https://github.com/toge/injamm) 本体 (`find_package(injamm CONFIG REQUIRED)` で解決。事前にビルド&インストールが必要)
 - unofficial-sqlite3 (vcpkg port、テスト実行時は加えてシステムの libsqlite3)
 
-テスト済み injamm リビジョン: `c761f5ad71413e60ab52d008f0300a35559159d9` (拡張は `injamm::detail::` の concept 2種・`is_single_pass_range_v` trait と `bc_compile` / `bc_execute(_into)` / `bc_execute_into_sink` / `mark_partial_scopes_with` / `root_may_have_key` 等に依存するため、本体更新時は要確認)
+テスト済み injamm リビジョン: `71a75f6df85f973f4635827f08908bef50a8d966` (CI でも `.github/workflows/ci.yml` の `INJAMM_REF` で同じリビジョンを固定してビルド。拡張は `injamm::detail::` の concept 2種・`is_single_pass_range_v` trait と `bc_compile` / `bc_execute(_into)` / `bc_execute_into_sink` / `mark_partial_scopes_with` / `root_may_have_key` 等に依存するため、本体更新時は要確認)
 
 ## ビルド
 
