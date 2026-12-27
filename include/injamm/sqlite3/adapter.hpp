@@ -141,11 +141,15 @@ struct sqlite3_result {
     iterator& operator++() noexcept {
       if (!stmt_) {
         rc_ = SQLITE_DONE;
-        if (last_rc_ptr_) *last_rc_ptr_ = rc_;
+        if (last_rc_ptr_) {
+          *last_rc_ptr_ = rc_;
+        }
         return *this;
       }
       rc_ = sqlite3_step(stmt_);
-      if (last_rc_ptr_) *last_rc_ptr_ = rc_;
+      if (last_rc_ptr_) {
+        *last_rc_ptr_ = rc_;
+      }
       // 新しい行ビューは同じ共有キャッシュを参照する
       current_ = sqlite3_row_view{stmt_, shared_names_};
       return *this;
@@ -159,11 +163,11 @@ struct sqlite3_result {
     // 2 回目の呼び出しは使用側の誤りであるため、デバッグビルドでトラップする。
     assert(!started_ && "sqlite3_result::begin() called twice; forward-only cursor cannot be rewound");
     started_ = true;
-    auto* names = col_names_ptr();
     if (!stmt_) {
       last_rc_ = SQLITE_DONE;
-      return iterator{nullptr, SQLITE_DONE, sqlite3_row_view{nullptr, names}, names, &last_rc_};
+      return iterator{nullptr, SQLITE_DONE, sqlite3_row_view{nullptr, &col_names_}, &col_names_, &last_rc_};
     }
+    auto* names = col_names_ptr();
     last_rc_ = sqlite3_step(stmt_);
     return iterator{stmt_, last_rc_, sqlite3_row_view{stmt_, names}, names, &last_rc_};
   }

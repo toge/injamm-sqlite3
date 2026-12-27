@@ -25,7 +25,6 @@ sqlite3_stmt* prepare(const test_db& db, const char* sql) {
   return stmt;
 }
 
-// コンパイルエラーのあるテンプレートは render 前にエラーを返し out を変更しない
 TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
   SECTION("null stmt is empty result") {
     auto rs = injamm::sqlite3::sqlite3_result{nullptr};
@@ -56,6 +55,24 @@ TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
+  SECTION("operator++ step error is reported") {
+    test_db db;
+    sqlite3_stmt* stmt = prepare(
+        db, "SELECT abs(v) AS v FROM (SELECT 1 AS v UNION ALL SELECT -9223372036854775808 AS v)");
+    REQUIRE(stmt != nullptr);
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+
+    int rows = 0;
+    for (auto const& row : rs) {
+      CHECK(row.find("v") == "1");
+      ++rows;
+    }
+    CHECK(rows == 1);
+    CHECK(rs.last_rc() == SQLITE_ERROR);
+    CHECK(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+
   SECTION("runtime_engine render leaves step error inspectable") {
     test_db db;
     sqlite3_stmt* stmt = prepare(db, "SELECT abs(-9223372036854775808) AS v");
@@ -71,6 +88,7 @@ TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
   }
 }
 
+// コンパイルエラーのあるテンプレートは render 前にエラーを返し out を変更しない
 TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   test_db db;
   sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
