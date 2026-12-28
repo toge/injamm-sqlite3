@@ -168,6 +168,10 @@ struct sqlite3_result {
         }
         return *this;
       }
+      // 終端・エラー到達後は sqlite3_step を再実行せず last_rc_ を維持する
+      if (rc_ != SQLITE_ROW) {
+        return *this;
+      }
       rc_ = sqlite3_step(stmt_);
       if (last_rc_ptr_) {
         *last_rc_ptr_ = rc_;
