@@ -3,13 +3,38 @@
 #include <injamm/sqlite3/adapter.hpp>
 #include <injamm/sqlite3/engine.hpp>
 #include <sqlite3.h>
+#include <atomic>
+#include <cstdlib>
 #include <iterator>
 #include <memory>
+#include <new>
 #include <ranges>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
+
+namespace {
+std::atomic<bool> fail_next_allocation{false};
+std::atomic<bool> allocation_failure_triggered{false};
+}
+
+// bad_alloc 注入用にグローバル new を差し替える（armed 時のみ次の確保を失敗させる）
+void* operator new(std::size_t size) {
+  if (fail_next_allocation.exchange(false, std::memory_order_relaxed)) {
+    allocation_failure_triggered.store(true, std::memory_order_relaxed);
+    throw std::bad_alloc();
+  }
+  if (void* p = std::malloc(size == 0 ? 1 : size)) {
+    return p;
+  }
+  throw std::bad_alloc();
+}
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
 struct test_db {
   sqlite3* db = nullptr;
@@ -243,6 +268,29 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   CHECK_FALSE(bad_rs.started_);
   sqlite3_finalize(bad_rs_stmt);
 
+  sqlite3_finalize(stmt);
+}
+
+TEST_CASE("runtime_engine construction OOM is reported", "[sqlite3]") {
+  using row_t = injamm::sqlite3::sqlite3_row_view;
+  auto bc = injamm::detail::bc_compile<row_t>("{{name}}");
+  REQUIRE(bc.error.ec == injamm::error_code::none);
+
+  allocation_failure_triggered.store(false, std::memory_order_relaxed);
+  fail_next_allocation.store(true, std::memory_order_relaxed);
+  injamm::sqlite3::runtime_engine<row_t> eng(std::move(bc));
+  bool const armed_left = fail_next_allocation.exchange(false, std::memory_order_relaxed);
+  CHECK_FALSE(armed_left);
+  CHECK(allocation_failure_triggered.exchange(false, std::memory_order_relaxed));
+  CHECK(eng.get_bytecode().error.ec == injamm::error_code::out_of_memory);
+
+  test_db       db;
+  sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  auto row    = row_t{stmt};
+  auto result = eng.render(row);
+  REQUIRE_FALSE(result.has_value());
+  CHECK(result.error().ec == injamm::error_code::out_of_memory);
   sqlite3_finalize(stmt);
 }
 
