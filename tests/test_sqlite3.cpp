@@ -124,6 +124,42 @@ TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
+  SECTION("advancing past done preserves last_rc") {
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    REQUIRE(stmt != nullptr);
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+    auto it = rs.begin();
+    REQUIRE(it != rs.end());
+    ++it;
+    REQUIRE(it != rs.end());
+    ++it;
+    REQUIRE(it == rs.end());
+    REQUIRE(rs.last_rc() == SQLITE_DONE);
+
+    ++it;
+    CHECK(it == rs.end());
+    CHECK(rs.last_rc() == SQLITE_DONE);
+    CHECK_FALSE(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+
+  SECTION("advancing past error preserves last_rc") {
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT abs(-9223372036854775808) AS v");
+    REQUIRE(stmt != nullptr);
+    auto rs = injamm::sqlite3::sqlite3_result{stmt};
+    auto it = rs.begin();
+    REQUIRE(it == rs.end());
+    REQUIRE(rs.last_rc() == SQLITE_ERROR);
+
+    ++it;
+    CHECK(it == rs.end());
+    CHECK(rs.last_rc() == SQLITE_ERROR);
+    CHECK(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+
   SECTION("runtime_engine render leaves step error inspectable") {
     test_db db;
     sqlite3_stmt* stmt = prepare(db, "SELECT abs(-9223372036854775808) AS v");
