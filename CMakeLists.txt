@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project(injamm-sqlite3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Threads must be found before sqlite3 config tries find_dependency(Threads).
 # CMake 3.30 FindThreads has a bug with Clang on Linux (fixed in CMake 3.31+).
 find_package(Threads QUIET)
-if(NOT Threads_FOUND)
+if(NOT Threads_FOUND AND UNIX AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI" AND NOT MSVC)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(STATUS "Threads not detected by FindThreads (known CMake 3.30 + Clang issue), using fallback")
   endif()
@@ -34,16 +34,18 @@ endif()
 find_package(fmt CONFIG QUIET)
 find_package(injamm CONFIG REQUIRED)
 
-option(BUILD_TEST "Build tests" ON)
+option(BUILD_TEST "Build tests" ${PROJECT_IS_TOP_LEVEL})
 option(BUILD_BENCH "Build benchmarks" OFF)
 option(INJAMM_SQLITE3_FETCH_AMALGAMATION "Fetch sqlite3 amalgamation (WASI only, when unofficial-sqlite3 is unavailable)" OFF)
 set(SQLITE3_AMALGAMATION_DIR "" CACHE PATH "Directory containing sqlite3.c/sqlite3.h amalgamation (WASI only)")
+set(SQLITE3_AMALGAMATION_YEAR "2026" CACHE STRING "Year path of the sqlite3 amalgamation download URL (WASI only)")
 set(SQLITE3_AMALGAMATION_VERSION "3530400" CACHE STRING "sqlite3 amalgamation version to fetch (WASI only)")
 set(SQLITE3_AMALGAMATION_SHA256 "1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d" CACHE STRING "SHA256 of the sqlite3 amalgamation zip (WASI only)")
 
 add_library(injamm-sqlite3 INTERFACE)
 add_library(injamm::sqlite3 ALIAS injamm-sqlite3)
 set_target_properties(injamm-sqlite3 PROPERTIES EXPORT_NAME sqlite3)
+target_compile_features(injamm-sqlite3 INTERFACE cxx_std_23)
 
 target_include_directories(injamm-sqlite3 INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -59,7 +61,7 @@ else()
     if(INJAMM_SQLITE3_FETCH_AMALGAMATION)
       include(FetchContent)
       FetchContent_Declare(sqlite3_amalgamation
-        URL "https://www.sqlite.org/2026/sqlite-amalgamation-${SQLITE3_AMALGAMATION_VERSION}.zip"
+        URL "https://www.sqlite.org/${SQLITE3_AMALGAMATION_YEAR}/sqlite-amalgamation-${SQLITE3_AMALGAMATION_VERSION}.zip"
         URL_HASH "SHA256=${SQLITE3_AMALGAMATION_SHA256}"
       )
       FetchContent_MakeAvailable(sqlite3_amalgamation)
