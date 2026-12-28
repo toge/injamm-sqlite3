@@ -149,6 +149,7 @@ struct sqlite3_result {
   std::vector<std::string_view> const* col_names_ptr() const {
     if (!col_names_cached_) {
       if (!stmt_) return &col_names_;
+      col_names_.clear();
       int n = sqlite3_column_count(stmt_);
       col_names_.reserve(static_cast<std::size_t>(n));
       for (int i = 0; i < n; ++i) {
