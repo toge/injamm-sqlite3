@@ -8,7 +8,6 @@
 #include <injamm/bytecode_debug.hpp>
 #include <injamm/bytecode_exec.hpp>
 #include <injamm/bytecode_compile.hpp>
-#include <injamm/engine.hpp>
 #include <injamm/sqlite3/config.hpp>
 #include <injamm/sqlite3/concept.hpp>
 #include <injamm/sqlite3/executor.hpp>

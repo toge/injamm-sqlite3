@@ -1,5 +1,7 @@
 #pragma once
 
+#include <injamm/types.hpp>
+
 /**
  * @file executor.hpp
  * @brief injamm-sqlite3 用バイトコード VM エグゼキュータ
