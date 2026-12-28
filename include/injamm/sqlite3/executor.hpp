@@ -1,7 +1,5 @@
 #pragma once
 
-#include <injamm/types.hpp>
-
 /**
  * @file executor.hpp
  * @brief injamm-sqlite3 用バイトコード VM エグゼキュータ
@@ -14,6 +12,8 @@
  *       `bc_execute` 等の実際の定義は `injamm/bytecode_exec.hpp` にあり、
  *       呼び出し側（engine.hpp 等）が個別にインクルードすること。
  */
+
+#include <injamm/types.hpp>
 
 namespace injamm::sqlite3::detail {
 
