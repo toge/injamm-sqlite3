@@ -56,12 +56,15 @@ struct sqlite3_row_view {
     } else {
       // ローカルキャッシュ（単一行利用時）
       if (local_ncols_ == -1) {
-        local_ncols_ = sqlite3_column_count(stmt_);
-        local_names_.reserve(static_cast<std::size_t>(local_ncols_));
-        for (int i = 0; i < local_ncols_; ++i) {
+        int const ncols = sqlite3_column_count(stmt_);
+        local_names_.clear();
+        local_names_.reserve(static_cast<std::size_t>(ncols));
+        for (int i = 0; i < ncols; ++i) {
           auto* n = sqlite3_column_name(stmt_, i);
           local_names_.emplace_back(n ? std::string_view{n} : std::string_view{});
         }
+        // 途中で確保失敗しても再試行できるよう、完成後に列数を確定する
+        local_ncols_ = ncols;
       }
       for (int i = 0; i < local_ncols_; ++i) {
         if (local_names_[i] == key) {
