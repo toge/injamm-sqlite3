@@ -324,6 +324,31 @@ TEST_CASE("runtime_engine construction OOM is reported", "[sqlite3]") {
   sqlite3_finalize(stmt);
 }
 
+TEST_CASE("sqlite3_row_view find recovers from bad_alloc during local cache build", "[sqlite3]") {
+#if defined(INJAMM_TEST_ASAN)
+  SKIP("global operator new override conflicts with AddressSanitizer");
+#endif
+  test_db       db;
+  sqlite3_stmt* stmt = prepare(db, "SELECT id, name FROM users WHERE id = 1");
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  auto row = injamm::sqlite3::sqlite3_row_view{stmt};
+
+  fail_next_allocation.store(true, std::memory_order_relaxed);
+  bool threw = false;
+  try {
+    (void)row.find("name");
+  } catch (std::bad_alloc const&) {
+    threw = true;
+  }
+  fail_next_allocation.store(false, std::memory_order_relaxed);
+  CHECK(threw);
+
+  // 再試行時に列名キャッシュが重複・欠落せず構築し直される
+  CHECK(row.find("name") == "Alice");
+  CHECK(row.find("id") == "1");
+  sqlite3_finalize(stmt);
+}
+
 TEST_CASE("sqlite3 adapter", "[sqlite3]") {
   // 単一行: 名前とメールをプレースホルダで展開
   SECTION("single row rendering") {
