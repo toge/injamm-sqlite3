@@ -154,13 +154,11 @@ struct sqlite3_result {
     sqlite3_stmt* stmt_ = nullptr;
     int rc_ = SQLITE_DONE;
     sqlite3_row_view current_;
-    std::vector<std::string_view> const* shared_names_ = nullptr;
     int* last_rc_ptr_ = nullptr;
 
     iterator() = default;
-    iterator(sqlite3_stmt* stmt, int rc, sqlite3_row_view cur, std::vector<std::string_view> const* shared,
-             int* last_rc_ptr = nullptr) noexcept
-        : stmt_(stmt), rc_(rc), current_(std::move(cur)), shared_names_(shared), last_rc_ptr_(last_rc_ptr) {}
+    iterator(sqlite3_stmt* stmt, int rc, sqlite3_row_view cur, int* last_rc_ptr = nullptr) noexcept
+        : stmt_(stmt), rc_(rc), current_(std::move(cur)), last_rc_ptr_(last_rc_ptr) {}
 
     iterator& operator++() noexcept {
       if (!stmt_) {
@@ -174,8 +172,8 @@ struct sqlite3_result {
       if (last_rc_ptr_) {
         *last_rc_ptr_ = rc_;
       }
-      // 新しい行ビューは同じ共有キャッシュを参照する
-      current_ = sqlite3_row_view{stmt_, shared_names_};
+      // 行が変わっても stmt_ と current_ の共有キャッシュ参照は同一なので、数値バッファのスロット位置だけ戻す
+      current_.next_num_slot_ = 0;
       return *this;
     }
     // 単一パス前方カーソルのため旧行を保持できず、*it++ は提供しない（void 返却）。
@@ -192,11 +190,11 @@ struct sqlite3_result {
     started_ = true;
     if (!stmt_) {
       last_rc_ = SQLITE_DONE;
-      return iterator{nullptr, SQLITE_DONE, sqlite3_row_view{nullptr, &col_names_}, &col_names_, &last_rc_};
+      return iterator{nullptr, SQLITE_DONE, sqlite3_row_view{nullptr, &col_names_}, &last_rc_};
     }
     auto* names = col_names_ptr();
     last_rc_ = sqlite3_step(stmt_);
-    return iterator{stmt_, last_rc_, sqlite3_row_view{stmt_, names}, names, &last_rc_};
+    return iterator{stmt_, last_rc_, sqlite3_row_view{stmt_, names}, &last_rc_};
   }
   sentinel end() const noexcept { return {}; }
 };
