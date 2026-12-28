@@ -2,7 +2,9 @@
 #include <injamm/sqlite3/adapter.hpp>
 #include <injamm/sqlite3/engine.hpp>
 #include <sqlite3.h>
+#include <iterator>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -24,6 +26,9 @@ sqlite3_stmt* prepare(const test_db& db, const char* sql) {
   sqlite3_prepare_v2(db.db, sql, -1, &stmt, nullptr);
   return stmt;
 }
+
+static_assert(std::input_iterator<injamm::sqlite3::sqlite3_result::iterator>);
+static_assert(std::ranges::input_range<injamm::sqlite3::sqlite3_result>);
 
 TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
   SECTION("null stmt is empty result") {

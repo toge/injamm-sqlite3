@@ -1,10 +1,13 @@
 #pragma once
 
 #include <injamm/sqlite3/concept.hpp>
+#include <glaze/forward.hpp>
 #include <sqlite3.h>
 #include <array>
 #include <cassert>
 #include <charconv>
+#include <cstddef>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -139,6 +142,13 @@ struct sqlite3_result {
 
   struct sentinel {};
   struct iterator {
+    using value_type = sqlite3_row_view;
+    using difference_type = std::ptrdiff_t;
+    using pointer = sqlite3_row_view const*;
+    using reference = sqlite3_row_view const&;
+    using iterator_category = std::input_iterator_tag;
+    using iterator_concept = std::input_iterator_tag;
+
     sqlite3_stmt* stmt_ = nullptr;
     int rc_ = SQLITE_DONE;
     sqlite3_row_view current_;
@@ -166,6 +176,7 @@ struct sqlite3_result {
       current_ = sqlite3_row_view{stmt_, shared_names_};
       return *this;
     }
+    void operator++(int) noexcept { ++*this; }
     sqlite3_row_view const& operator*() const noexcept { return current_; }
     bool operator==(const sentinel) const noexcept { return rc_ != SQLITE_ROW; }
   };
@@ -187,6 +198,17 @@ struct sqlite3_result {
 };
 
 } // namespace injamm::sqlite3
+
+namespace glz {
+
+// sqlite3_result は前方専用カーソルであり、glaze の自動 range シリアライズ対象から外す
+template <>
+struct meta<injamm::sqlite3::sqlite3_result> {
+  static constexpr bool custom_write = true;
+  static constexpr bool custom_read = true;
+};
+
+} // namespace glz
 
 namespace injamm::detail {
 
