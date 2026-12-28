@@ -518,25 +518,33 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
-  // render(value, out) も前回の出力サイズを reserve ヒントとして使う
+  // render(value, out) が last_size_ を更新し、次回の render(value, out) で reserve ヒントとして使う
   SECTION("render into out uses last_size hint") {
     test_db       db;
-    sqlite3_stmt* stmt = prepare(db, "SELECT printf('%.*c', 200, 'x') AS v");
-    REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+    sqlite3_stmt* big_stmt = prepare(db, "SELECT printf('%.*c', 200, 'x') AS v");
+    REQUIRE(big_stmt != nullptr);
+    REQUIRE(sqlite3_step(big_stmt) == SQLITE_ROW);
+    sqlite3_stmt* small_stmt = prepare(db, "SELECT 'a' AS v");
+    REQUIRE(small_stmt != nullptr);
+    REQUIRE(sqlite3_step(small_stmt) == SQLITE_ROW);
 
-    auto row   = injamm::sqlite3::sqlite3_row_view{stmt};
-    auto eng   = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>("{{v}}");
-    auto first = eng.render(row);
+    auto eng       = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>("{{v}}");
+    auto big_row   = injamm::sqlite3::sqlite3_row_view{big_stmt};
+    auto small_row = injamm::sqlite3::sqlite3_row_view{small_stmt};
+
+    std::string out1;
+    auto first = eng.render(big_row, out1);
     REQUIRE(first.has_value());
-    REQUIRE(first->size() == 200);
+    REQUIRE(out1.size() == 200);
 
-    std::string out = "keep";
-    auto result = eng.render(row, out);
-    REQUIRE(result.has_value());
-    CHECK(out == *first);
-    CHECK(out.capacity() >= first->size());
+    std::string out2;
+    auto second = eng.render(small_row, out2);
+    REQUIRE(second.has_value());
+    CHECK(out2 == "a");
+    CHECK(out2.capacity() >= 200);
 
-    sqlite3_finalize(stmt);
+    sqlite3_finalize(big_stmt);
+    sqlite3_finalize(small_stmt);
   }
 
   // 反転セクション {{^var}}: 値が空のときだけ描画される
