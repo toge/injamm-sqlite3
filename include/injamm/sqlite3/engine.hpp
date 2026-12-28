@@ -93,6 +93,12 @@ class runtime_engine {
     if (bc_.error.ec != error_code::none) {
       return;
     }
+    // partial が無く call_partial 命令もなければ検証対象がないため、確保を避けて終了する
+    if (bc_.partial_entries.empty() &&
+        std::none_of(bc_.instructions.begin(), bc_.instructions.end(),
+                     [](auto const& instr) { return instr.op == injamm::detail::bc_opcode::call_partial; })) {
+      return;
+    }
     {
       std::unordered_set<injamm::detail::bytecode const*> visited;
       partial_render_error_ = find_called_partial_error(bc_, 0, visited);

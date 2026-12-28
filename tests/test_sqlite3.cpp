@@ -14,11 +14,20 @@
 #include <type_traits>
 #include <utility>
 
+#if defined(__SANITIZE_ADDRESS__)
+#define INJAMM_TEST_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define INJAMM_TEST_ASAN 1
+#endif
+#endif
+
 namespace {
 std::atomic<bool> fail_next_allocation{false};
 std::atomic<bool> allocation_failure_triggered{false};
 }
 
+#if !defined(INJAMM_TEST_ASAN)
 // bad_alloc 注入用にグローバル new を差し替える（armed 時のみ次の確保を失敗させる）
 void* operator new(std::size_t size) {
   if (fail_next_allocation.exchange(false, std::memory_order_relaxed)) {
@@ -38,15 +47,14 @@ void* operator new(std::size_t size, std::nothrow_t const&) noexcept {
   }
   return std::malloc(size == 0 ? 1 : size);
 }
-void* operator new[](std::size_t size, std::nothrow_t const& tag) noexcept {
-  return ::operator new(size, tag);
-}
+void* operator new[](std::size_t size, std::nothrow_t const& tag) noexcept { return ::operator new(size, tag); }
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 void operator delete(void* p, std::nothrow_t const&) noexcept { std::free(p); }
 void operator delete[](void* p, std::nothrow_t const&) noexcept { std::free(p); }
+#endif
 
 struct test_db {
   sqlite3* db = nullptr;
@@ -284,9 +292,19 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
 }
 
 TEST_CASE("runtime_engine construction OOM is reported", "[sqlite3]") {
+#if defined(INJAMM_TEST_ASAN)
+  SKIP("global operator new override conflicts with AddressSanitizer");
+#endif
   using row_t = injamm::sqlite3::sqlite3_row_view;
-  auto bc = injamm::detail::bc_compile<row_t>("{{name}}");
+  // partial を含むバイトコードで検証キャッシュ構築の確保を発生させる
+  auto bc = injamm::detail::bc_compile<row_t>("{{#partialdef p}}x{{/partialdef}}{{> p}}");
   REQUIRE(bc.error.ec == injamm::error_code::none);
+  REQUIRE_FALSE(bc.partial_entries.empty());
+
+  struct arm_guard {
+    ~arm_guard() { fail_next_allocation.store(false, std::memory_order_relaxed); }
+  };
+  [[maybe_unused]] arm_guard guard;
 
   allocation_failure_triggered.store(false, std::memory_order_relaxed);
   fail_next_allocation.store(true, std::memory_order_relaxed);
