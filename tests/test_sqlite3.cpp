@@ -413,6 +413,24 @@ TEST_CASE("sqlite3_row_view find recovers from bad_alloc during local cache buil
   sqlite3_finalize(stmt);
 }
 
+TEST_CASE("sqlite3_result col_names cache rebuild clears partial entries", "[sqlite3]") {
+  test_db       db;
+  sqlite3_stmt* stmt = prepare(db, "SELECT id, name FROM users WHERE id = 1");
+  REQUIRE(stmt != nullptr);
+  auto rs = injamm::sqlite3::sqlite3_result{stmt};
+
+  // OOM 失敗後に途中要素が残っていた状態を模擬する
+  rs.col_names_.emplace_back("stale");
+  REQUIRE_FALSE(rs.col_names_cached_);
+  auto const* names = rs.col_names_ptr();
+  REQUIRE(names != nullptr);
+  CHECK(rs.col_names_cached_);
+  CHECK(names->size() == 2);
+  CHECK((*names)[0] == "id");
+  CHECK((*names)[1] == "name");
+  sqlite3_finalize(stmt);
+}
+
 TEST_CASE("sqlite3 adapter", "[sqlite3]") {
   // 単一行: 名前とメールをプレースホルダで展開
   SECTION("single row rendering") {
