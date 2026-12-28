@@ -333,6 +333,11 @@ TEST_CASE("sqlite3_row_view find recovers from bad_alloc during local cache buil
   REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
   auto row = injamm::sqlite3::sqlite3_row_view{stmt};
 
+  struct arm_guard {
+    ~arm_guard() { fail_next_allocation.store(false, std::memory_order_relaxed); }
+  };
+  [[maybe_unused]] arm_guard guard;
+
   fail_next_allocation.store(true, std::memory_order_relaxed);
   bool threw = false;
   try {
@@ -340,12 +345,13 @@ TEST_CASE("sqlite3_row_view find recovers from bad_alloc during local cache buil
   } catch (std::bad_alloc const&) {
     threw = true;
   }
-  fail_next_allocation.store(false, std::memory_order_relaxed);
   CHECK(threw);
 
   // 再試行時に列名キャッシュが重複・欠落せず構築し直される
   CHECK(row.find("name") == "Alice");
   CHECK(row.find("id") == "1");
+  CHECK(row.local_ncols_ == 2);
+  CHECK(row.local_names_.size() == 2);
   sqlite3_finalize(stmt);
 }
 
