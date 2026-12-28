@@ -174,8 +174,8 @@ struct sqlite3_result {
       if (last_rc_ptr_) {
         *last_rc_ptr_ = rc_;
       }
-      // 新しい行ビューは同じ共有キャッシュを参照する
-      current_ = sqlite3_row_view{stmt_, shared_names_};
+      // stmt_ と shared_names_ は行が変わっても同一なので、数値バッファのスロット位置だけ戻す
+      current_.next_num_slot_ = 0;
       return *this;
     }
     // 単一パス前方カーソルのため旧行を保持できず、*it++ は提供しない（void 返却）。
