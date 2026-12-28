@@ -13,6 +13,8 @@
  *       呼び出し側（engine.hpp 等）が個別にインクルードすること。
  */
 
+#include <injamm/types.hpp>
+
 namespace injamm::sqlite3::detail {
 
 using namespace injamm::detail;

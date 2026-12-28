@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <injamm/engine.hpp>
 #include <injamm/sqlite3/adapter.hpp>
 #include <injamm/sqlite3/engine.hpp>
 #include <sqlite3.h>
