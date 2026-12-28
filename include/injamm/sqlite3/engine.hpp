@@ -31,6 +31,7 @@ template <class T>
 class runtime_engine {
   injamm::detail::bytecode bc_;
   // 前回レンダリングの出力サイズ（次回 reserve のヒント。relaxed で十分）
+  // 全体テンプレートの render(value) / render(value, out) で更新・利用する（partial は対象外）
   mutable std::atomic<std::size_t> last_size_{0};
   // 呼び出される partial のコンパイルエラー検証結果（構築後不変なのでキャッシュ）
   std::optional<error_ctx> partial_render_error_;
@@ -210,6 +211,7 @@ public:
     if (!partial) {
       return std::unexpected(partial.error());
     }
+    // partial は出力長が本テンプレートと異なるため last_size_ ヒントは使わない
     return detail::bc_execute(**partial, value);
   }
 
@@ -219,7 +221,24 @@ public:
     if (auto err = precheck_render(); !err) {
       return std::unexpected(err.error());
     }
-    return detail::bc_execute_into(bc_, value, out);
+    // 前回の実測出力サイズを reserve ヒントとして渡し、レンダリング中の再確保を防ぐ
+    auto const hint = last_size_.load(std::memory_order_relaxed);
+#if INJAMM_HAS_EXCEPTIONS
+    try {
+#endif
+      if (out.capacity() < hint) {
+        out.reserve(hint);
+      }
+#if INJAMM_HAS_EXCEPTIONS
+    } catch (...) { /* TRAP BOUNDARY: OOM => expected */
+      return std::unexpected(error_ctx{.ec = error_code::out_of_memory});
+    }
+#endif
+    auto r = detail::bc_execute_into(bc_, value, out);
+    if (r) {
+      last_size_.store(out.size(), std::memory_order_relaxed);
+    }
+    return r;
   }
 
   // 値を任意の sink にストリーミング出力する（callback_sink 等）
@@ -245,8 +264,8 @@ public:
 
   // コンパイル済みバイトコードを可読な形式に逆アセンブルする
   // 本体 injamm::engine<T>::disassemble() と同じ noexcept 仕様。
-  // INJAMM_HAS_EXCEPTIONS 有効時は bc_.disassemble() 内で例外を捕捉して空文字列を返す
-  // （-fno-exceptions 環境では標準ライブラリの確保失敗時挙動に従う）
+  // INJAMM_HAS_EXCEPTIONS 有効時は bc_.disassemble() 内で例外を捕捉して空文字列を返すため
+  // noexcept を維持する（-fno-exceptions 環境では標準ライブラリの確保失敗時挙動に従う）
   [[nodiscard]] std::string disassemble() const noexcept { return bc_.disassemble(); }
 
   // 内部バイトコードへの const 参照を取得する
