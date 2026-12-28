@@ -158,13 +158,17 @@ public:
       : bc_(std::move(o.bc_)), last_size_(o.last_size_.load(std::memory_order_relaxed)),
         partial_render_error_(std::move(o.partial_render_error_)), partial_errors_(std::move(o.partial_errors_)) {}
   runtime_engine& operator=(runtime_engine const& o) {
-    bc_ = o.bc_;
-    last_size_.store(o.last_size_.load(std::memory_order_relaxed), std::memory_order_relaxed);
-    partial_render_error_ = o.partial_render_error_;
-    partial_errors_ = o.partial_errors_;
+    if (this != &o) {
+      // copy-and-swap: コピー中に例外が起きても *this を変更しない
+      runtime_engine tmp(o);
+      *this = std::move(tmp);
+    }
     return *this;
   }
   runtime_engine& operator=(runtime_engine&& o) noexcept {
+    if (this == &o) {
+      return *this;
+    }
     bc_ = std::move(o.bc_);
     last_size_.store(o.last_size_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     partial_render_error_ = std::move(o.partial_render_error_);

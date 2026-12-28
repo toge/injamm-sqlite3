@@ -958,8 +958,14 @@ TEST_CASE("runtime_engine API parity", "[sqlite3]") {
   eng_t assigned("x");
   assigned = from_bc;
   check_hi(assigned);
+  auto const& self_copy = assigned;
+  assigned = self_copy;
+  check_hi(assigned);
   eng_t move_assigned("y");
   move_assigned = std::move(assigned);
+  check_hi(move_assigned);
+  auto& self_move = move_assigned;
+  move_assigned = std::move(self_move);
   check_hi(move_assigned);
 
   // DAG の重複呼び出しも検証できる
