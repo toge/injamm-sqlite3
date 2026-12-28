@@ -75,6 +75,10 @@ sqlite3_stmt* prepare(const test_db& db, const char* sql) {
 
 static_assert(std::input_iterator<injamm::sqlite3::sqlite3_result::iterator>);
 static_assert(std::ranges::input_range<injamm::sqlite3::sqlite3_result>);
+static_assert(!std::is_copy_constructible_v<injamm::sqlite3::sqlite3_result>);
+static_assert(!std::is_copy_assignable_v<injamm::sqlite3::sqlite3_result>);
+static_assert(std::is_move_constructible_v<injamm::sqlite3::sqlite3_result>);
+static_assert(std::is_move_assignable_v<injamm::sqlite3::sqlite3_result>);
 
 TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
   SECTION("null stmt is empty result") {
@@ -157,6 +161,24 @@ TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
     CHECK(it == rs.end());
     CHECK(rs.last_rc() == SQLITE_ERROR);
     CHECK(rs.has_error());
+    sqlite3_finalize(stmt);
+  }
+
+  SECTION("move resets source state") {
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+    REQUIRE(stmt != nullptr);
+    auto rs    = injamm::sqlite3::sqlite3_result{stmt};
+    auto moved = std::move(rs);
+    CHECK(rs.stmt_ == nullptr);
+    CHECK_FALSE(rs.started_);
+    CHECK(rs.last_rc() == SQLITE_OK);
+    CHECK_FALSE(rs.col_names_cached_);
+
+    auto eng    = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("{{#.}}{{name}}{{/.}}");
+    auto result = eng.render(moved);
+    REQUIRE(result.has_value());
+    CHECK(*result == "AliceBob");
     sqlite3_finalize(stmt);
   }
 

@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace injamm::sqlite3 {
@@ -115,6 +116,26 @@ struct sqlite3_result {
   mutable bool col_names_cached_ = false;
 
   explicit sqlite3_result(sqlite3_stmt* stmt) noexcept : stmt_(stmt), started_(false) {}
+  // 単一パス前方カーソルの二重反復を防ぐためコピー禁止（ムーブのみ許可）
+  sqlite3_result(sqlite3_result const&) = delete;
+  sqlite3_result& operator=(sqlite3_result const&) = delete;
+  sqlite3_result(sqlite3_result&& o) noexcept
+      : stmt_(std::exchange(o.stmt_, nullptr)),
+        started_(std::exchange(o.started_, false)),
+        last_rc_(std::exchange(o.last_rc_, SQLITE_OK)),
+        col_names_(std::move(o.col_names_)),
+        col_names_cached_(std::exchange(o.col_names_cached_, false)) {}
+  sqlite3_result& operator=(sqlite3_result&& o) noexcept {
+    if (this == &o) {
+      return *this;
+    }
+    stmt_ = std::exchange(o.stmt_, nullptr);
+    started_ = std::exchange(o.started_, false);
+    last_rc_ = std::exchange(o.last_rc_, SQLITE_OK);
+    col_names_ = std::move(o.col_names_);
+    col_names_cached_ = std::exchange(o.col_names_cached_, false);
+    return *this;
+  }
 
   // 最後の sqlite3_step ステータスを返す（SQLITE_OK / SQLITE_ROW / SQLITE_DONE / エラーコード）
   [[nodiscard]] int last_rc() const noexcept { return last_rc_; }
