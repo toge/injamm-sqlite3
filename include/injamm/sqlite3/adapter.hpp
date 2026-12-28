@@ -115,6 +115,11 @@ struct sqlite3_result {
   mutable bool col_names_cached_ = false;
 
   explicit sqlite3_result(sqlite3_stmt* stmt) noexcept : stmt_(stmt), started_(false) {}
+  // 単一パス前方カーソルの二重反復を防ぐためコピー禁止（ムーブのみ許可）
+  sqlite3_result(sqlite3_result const&) = delete;
+  sqlite3_result& operator=(sqlite3_result const&) = delete;
+  sqlite3_result(sqlite3_result&&) noexcept = default;
+  sqlite3_result& operator=(sqlite3_result&&) noexcept = default;
 
   // 最後の sqlite3_step ステータスを返す（SQLITE_OK / SQLITE_ROW / SQLITE_DONE / エラーコード）
   [[nodiscard]] int last_rc() const noexcept { return last_rc_; }

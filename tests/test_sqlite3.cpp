@@ -75,6 +75,10 @@ sqlite3_stmt* prepare(const test_db& db, const char* sql) {
 
 static_assert(std::input_iterator<injamm::sqlite3::sqlite3_result::iterator>);
 static_assert(std::ranges::input_range<injamm::sqlite3::sqlite3_result>);
+static_assert(!std::is_copy_constructible_v<injamm::sqlite3::sqlite3_result>);
+static_assert(!std::is_copy_assignable_v<injamm::sqlite3::sqlite3_result>);
+static_assert(std::is_move_constructible_v<injamm::sqlite3::sqlite3_result>);
+static_assert(std::is_move_assignable_v<injamm::sqlite3::sqlite3_result>);
 
 TEST_CASE("sqlite3_result null and step errors", "[sqlite3]") {
   SECTION("null stmt is empty result") {
