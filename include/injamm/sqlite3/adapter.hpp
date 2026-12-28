@@ -175,6 +175,8 @@ struct sqlite3_result {
       current_ = sqlite3_row_view{stmt_, shared_names_};
       return *this;
     }
+    // 単一パス前方カーソルのため旧行を保持できず、*it++ は提供しない（void 返却）。
+    // 行を参照する場合は *it で読んでから ++it する。
     void operator++(int) noexcept { ++*this; }
     sqlite3_row_view const& operator*() const noexcept { return current_; }
     bool operator==(const sentinel) const noexcept { return rc_ != SQLITE_ROW; }

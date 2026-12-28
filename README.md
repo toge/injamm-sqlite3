@@ -155,6 +155,7 @@ auto html = eng.render(rows);
 | セクションフィルタ `take` / `skip` / `stride` / `join` | ✅ | 前方カーソルの 1 回走査でストリーミング適用（`take` 上限後は後続行を先読みしない） |
 | セクションフィルタ `reverse` / `take_last` / `skip_last` | ❌ | 逆順・末尾基準の走査が必要なため `type_mismatch` エラー（`sort` は 2026-08-29 に本体側で削除済み） |
 | 入れ子パス `{{addr.city}}` | ❌ | 実行時型はリフレクション不可能 |
+| 後置インクリメント `*it++`（iterator） | ❌ | 単一パス前方カーソルで旧行を保持できないため `operator++(int)` は `void` 返却。`*it` で読んでから `++it` する |
 
 ## 設計
 
