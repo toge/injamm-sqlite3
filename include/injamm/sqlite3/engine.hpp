@@ -93,6 +93,12 @@ class runtime_engine {
     if (bc_.error.ec != error_code::none) {
       return;
     }
+    // partial が無く call_partial 命令もなければ検証対象がないため、確保を避けて終了する
+    if (bc_.partial_entries.empty() &&
+        std::none_of(bc_.instructions.begin(), bc_.instructions.end(),
+                     [](auto const& instr) { return instr.op == injamm::detail::bc_opcode::call_partial; })) {
+      return;
+    }
     {
       std::unordered_set<injamm::detail::bytecode const*> visited;
       partial_render_error_ = find_called_partial_error(bc_, 0, visited);
@@ -106,6 +112,21 @@ class runtime_engine {
         partial_errors_.emplace_back(entry.bc.get(), *err);
       }
     }
+  }
+
+  // 検証キャッシュの構築を bad_alloc ガードで包み、OOM は out_of_memory として記録する
+  void rebuild_validation_cache_safely() {
+#if INJAMM_HAS_EXCEPTIONS
+    try {
+#endif
+      rebuild_validation_cache();
+#if INJAMM_HAS_EXCEPTIONS
+    } catch (std::bad_alloc const&) {
+      partial_render_error_.reset();
+      partial_errors_.clear();
+      bc_.error = error_ctx{.ec = error_code::out_of_memory, .custom_error_message = "Out of memory"};
+    }
+#endif
   }
 
   [[nodiscard]] std::optional<error_ctx> cached_partial_error(injamm::detail::bytecode const* bc) const {
@@ -154,7 +175,7 @@ public:
   // テンプレートをコンパイルしてバイトコードを構築する
   explicit runtime_engine(const std::string_view tmpl, const bool trim_blocks = false, const bool lstrip_blocks = false)
     : bc_(injamm::detail::bc_compile<T>(tmpl, trim_blocks, lstrip_blocks)) {
-    rebuild_validation_cache();
+    rebuild_validation_cache_safely();
   }
 
   // ConstMap 経由の @var 展開付き構築 — 本体 engine<T>(tmpl, consts) に追従
@@ -162,14 +183,14 @@ public:
   explicit runtime_engine(const std::string_view tmpl, ConstMap const& consts, const bool trim_blocks = false,
                           const bool lstrip_blocks = false)
       : bc_(injamm::detail::bc_compile<T>(tmpl, consts, trim_blocks, lstrip_blocks)) {
-    rebuild_validation_cache();
+    rebuild_validation_cache_safely();
   }
 
   // partial レジストリ付き構築 — 本体 engine<T>(tmpl, partials) に追従 ({{> name}} 用)
   explicit runtime_engine(const std::string_view tmpl, std::vector<injamm::detail::partial_entry> partials,
                           const bool trim_blocks = false, const bool lstrip_blocks = false)
       : bc_(injamm::detail::bc_compile<T>(tmpl, std::move(partials), trim_blocks, lstrip_blocks)) {
-    rebuild_validation_cache();
+    rebuild_validation_cache_safely();
   }
 
   // プリコンパイル済みバイトコードから構築（デシリアライズ用）
@@ -187,7 +208,7 @@ public:
       return;
     }
 #endif
-    rebuild_validation_cache();
+    rebuild_validation_cache_safely();
   }
 
   // 値をレンダリングし、結果文字列を返す

@@ -3,13 +3,58 @@
 #include <injamm/sqlite3/adapter.hpp>
 #include <injamm/sqlite3/engine.hpp>
 #include <sqlite3.h>
+#include <atomic>
+#include <cstdlib>
 #include <iterator>
 #include <memory>
+#include <new>
 #include <ranges>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
+
+#if defined(__SANITIZE_ADDRESS__)
+#define INJAMM_TEST_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define INJAMM_TEST_ASAN 1
+#endif
+#endif
+
+namespace {
+std::atomic<bool> fail_next_allocation{false};
+std::atomic<bool> allocation_failure_triggered{false};
+}
+
+#if !defined(INJAMM_TEST_ASAN)
+// bad_alloc 注入用にグローバル new を差し替える（armed 時のみ次の確保を失敗させる）
+void* operator new(std::size_t size) {
+  if (fail_next_allocation.exchange(false, std::memory_order_relaxed)) {
+    allocation_failure_triggered.store(true, std::memory_order_relaxed);
+    throw std::bad_alloc();
+  }
+  if (void* p = std::malloc(size == 0 ? 1 : size)) {
+    return p;
+  }
+  throw std::bad_alloc();
+}
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void* operator new(std::size_t size, std::nothrow_t const&) noexcept {
+  if (fail_next_allocation.exchange(false, std::memory_order_relaxed)) {
+    allocation_failure_triggered.store(true, std::memory_order_relaxed);
+    return nullptr;
+  }
+  return std::malloc(size == 0 ? 1 : size);
+}
+void* operator new[](std::size_t size, std::nothrow_t const& tag) noexcept { return ::operator new(size, tag); }
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
+void operator delete(void* p, std::nothrow_t const&) noexcept { std::free(p); }
+void operator delete[](void* p, std::nothrow_t const&) noexcept { std::free(p); }
+#endif
 
 struct test_db {
   sqlite3* db = nullptr;
@@ -243,6 +288,39 @@ TEST_CASE("runtime_engine compile error", "[sqlite3]") {
   CHECK_FALSE(bad_rs.started_);
   sqlite3_finalize(bad_rs_stmt);
 
+  sqlite3_finalize(stmt);
+}
+
+TEST_CASE("runtime_engine construction OOM is reported", "[sqlite3]") {
+#if defined(INJAMM_TEST_ASAN)
+  SKIP("global operator new override conflicts with AddressSanitizer");
+#endif
+  using row_t = injamm::sqlite3::sqlite3_row_view;
+  // partial を含むバイトコードで検証キャッシュ構築の確保を発生させる
+  auto bc = injamm::detail::bc_compile<row_t>("{{#partialdef p}}x{{/partialdef}}{{> p}}");
+  REQUIRE(bc.error.ec == injamm::error_code::none);
+  REQUIRE_FALSE(bc.partial_entries.empty());
+
+  struct arm_guard {
+    ~arm_guard() { fail_next_allocation.store(false, std::memory_order_relaxed); }
+  };
+  [[maybe_unused]] arm_guard guard;
+
+  allocation_failure_triggered.store(false, std::memory_order_relaxed);
+  fail_next_allocation.store(true, std::memory_order_relaxed);
+  injamm::sqlite3::runtime_engine<row_t> eng(std::move(bc));
+  bool const armed_left = fail_next_allocation.exchange(false, std::memory_order_relaxed);
+  CHECK_FALSE(armed_left);
+  CHECK(allocation_failure_triggered.exchange(false, std::memory_order_relaxed));
+  CHECK(eng.get_bytecode().error.ec == injamm::error_code::out_of_memory);
+
+  test_db       db;
+  sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 1");
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  auto row    = row_t{stmt};
+  auto result = eng.render(row);
+  REQUIRE_FALSE(result.has_value());
+  CHECK(result.error().ec == injamm::error_code::out_of_memory);
   sqlite3_finalize(stmt);
 }
 
