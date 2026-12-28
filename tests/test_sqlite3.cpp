@@ -518,6 +518,27 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     sqlite3_finalize(stmt);
   }
 
+  // render(value, out) も前回の出力サイズを reserve ヒントとして使う
+  SECTION("render into out uses last_size hint") {
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT printf('%.*c', 200, 'x') AS v");
+    REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+
+    auto row   = injamm::sqlite3::sqlite3_row_view{stmt};
+    auto eng   = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>("{{v}}");
+    auto first = eng.render(row);
+    REQUIRE(first.has_value());
+    REQUIRE(first->size() == 200);
+
+    std::string out = "keep";
+    auto result = eng.render(row, out);
+    REQUIRE(result.has_value());
+    CHECK(out == *first);
+    CHECK(out.capacity() >= first->size());
+
+    sqlite3_finalize(stmt);
+  }
+
   // 反転セクション {{^var}}: 値が空のときだけ描画される
   SECTION("inverted section") {
     test_db       db;
