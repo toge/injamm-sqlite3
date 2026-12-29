@@ -132,6 +132,8 @@ auto html = eng.render(rows);
 
 `sqlite3_result{nullptr}` は空結果として安全に反復でき、`begin()` が `sqlite3_step` を呼ぶことはありません。
 
+`sqlite3_result` はコピー不可・ムーブ専用です。`begin()` で取得した iterator や行ビューはムーブ元の `last_rc_` / 列名キャッシュを参照するため、`begin()` 後に `sqlite3_result` をムーブすると無効化されます。
+
 ## 制限
 
 | 機能 | 状態 | 理由 |
