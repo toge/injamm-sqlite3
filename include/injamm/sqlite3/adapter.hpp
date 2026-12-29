@@ -116,7 +116,9 @@ struct sqlite3_result {
   mutable bool col_names_cached_ = false;
 
   explicit sqlite3_result(sqlite3_stmt* stmt) noexcept : stmt_(stmt), started_(false) {}
-  // 単一パス前方カーソルの二重反復を防ぐためコピー禁止（ムーブのみ許可）
+  // 単一パス前方カーソルの二重反復を防ぐためコピー禁止（ムーブのみ許可）。
+  // 注意: begin() で取得した iterator / 行ビューはムーブ元の last_rc_ / col_names_ を
+  // 参照するため、begin() 後にムーブすると無効化される（ムーブ後は使用しないこと）。
   sqlite3_result(sqlite3_result const&) = delete;
   sqlite3_result& operator=(sqlite3_result const&) = delete;
   sqlite3_result(sqlite3_result&& o) noexcept
