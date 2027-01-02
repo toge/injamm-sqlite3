@@ -761,7 +761,7 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     auto second = eng.render(small_row, out2);
     REQUIRE(second.has_value());
     CHECK(out2 == "a");
-    CHECK(out2.capacity() < 32);
+    CHECK(out2.capacity() == std::string{}.capacity());
 
     sqlite3_finalize(hint_stmt);
     sqlite3_finalize(small_stmt);
