@@ -738,6 +738,35 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
     sqlite3_finalize(small_stmt);
   }
 
+  // 32 バイト以下の出力サイズヒントでは reserve しない（本体 bc_execute と同じ SSO 維持）
+  SECTION("render into out does not reserve for small hint") {
+    test_db       db;
+    sqlite3_stmt* hint_stmt = prepare(db, "SELECT printf('%.*c', 32, 'x') AS v");
+    REQUIRE(hint_stmt != nullptr);
+    REQUIRE(sqlite3_step(hint_stmt) == SQLITE_ROW);
+    sqlite3_stmt* small_stmt = prepare(db, "SELECT 'a' AS v");
+    REQUIRE(small_stmt != nullptr);
+    REQUIRE(sqlite3_step(small_stmt) == SQLITE_ROW);
+
+    auto eng       = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_row_view>("{{v}}");
+    auto hint_row  = injamm::sqlite3::sqlite3_row_view{hint_stmt};
+    auto small_row = injamm::sqlite3::sqlite3_row_view{small_stmt};
+
+    std::string out1;
+    auto first = eng.render(hint_row, out1);
+    REQUIRE(first.has_value());
+    REQUIRE(out1.size() == 32);
+
+    std::string out2;
+    auto second = eng.render(small_row, out2);
+    REQUIRE(second.has_value());
+    CHECK(out2 == "a");
+    CHECK(out2.capacity() == std::string{}.capacity());
+
+    sqlite3_finalize(hint_stmt);
+    sqlite3_finalize(small_stmt);
+  }
+
   // 反転セクション {{^var}}: 値が空のときだけ描画される
   SECTION("inverted section") {
     test_db       db;
@@ -920,6 +949,35 @@ TEST_CASE("sqlite3 adapter", "[sqlite3]") {
       CHECK_FALSE(rs.started_);
       sqlite3_finalize(stmt);
     }
+  }
+
+  // 単一パス結果セットの #if / 反転の真偽判定は begin() を呼んで先頭行を消費する（本体仕様）
+  SECTION("single-pass truthiness consumes cursor") {
+    for (auto const& [tmpl, expected] : {std::pair<std::string_view, std::string_view>{"{{#if .}}T{{else}}F{{/if}}", "T"},
+                                          std::pair<std::string_view, std::string_view>{"{{^.}}N{{else}}E{{/.}}", "E"}}) {
+      test_db       db;
+      sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users ORDER BY id");
+      auto          rs   = injamm::sqlite3::sqlite3_result{stmt};
+      auto          r    = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>(tmpl).render(rs);
+      REQUIRE(r.has_value());
+      CHECK(*r == expected);
+      CHECK(rs.started_);
+      CHECK(rs.last_rc() == SQLITE_ROW);
+      // begin() で先頭行（Alice）まで進んでいるため、次の step は次行（Bob）になる
+      REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+      auto const* name = reinterpret_cast<char const*>(sqlite3_column_text(stmt, 0));
+      CHECK(std::string_view{name ? name : ""} == "Bob");
+      sqlite3_finalize(stmt);
+    }
+
+    test_db       db;
+    sqlite3_stmt* stmt = prepare(db, "SELECT name FROM users WHERE id = 999");
+    auto          rs   = injamm::sqlite3::sqlite3_result{stmt};
+    auto r = injamm::sqlite3::runtime_engine<injamm::sqlite3::sqlite3_result>("{{#if .}}T{{else}}F{{/if}}").render(rs);
+    REQUIRE(r.has_value());
+    CHECK(*r == "F");
+    CHECK(rs.last_rc() == SQLITE_DONE);
+    sqlite3_finalize(stmt);
   }
 
   // partials レジストリ ({{> name}}) / make_partial / 単独描画 — 本体 engine parity

@@ -8,7 +8,7 @@ on:
 
 env:
   # テスト済み injamm リビジョン (README の記載と合わせて更新する)
-  INJAMM_REF: 71a75f6df85f973f4635827f08908bef50a8d966
+  INJAMM_REF: a5c31d8c0d6a2a96586adca8167fe1f6280a59af
   INJAMM_REPO: https://github.com/toge/injamm.git
 
 jobs:

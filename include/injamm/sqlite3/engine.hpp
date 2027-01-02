@@ -29,12 +29,13 @@ template <class T>
   requires runtime_field_accessible<T> || (forward_iterable<T> && runtime_field_accessible<typename T::value_type>)
 class runtime_engine {
   injamm::detail::bytecode bc_;
-  // 前回レンダリングの出力サイズ（次回 reserve のヒント。relaxed で十分）
-  // 全体テンプレートの render(value) / render(value, out) で更新・利用する（partial は対象外）
-  mutable std::atomic<std::size_t> last_size_{0};
   // 呼び出される partial のコンパイルエラー検証結果（構築後不変なのでキャッシュ）
   std::optional<error_ctx> partial_render_error_;
   std::vector<std::pair<injamm::detail::bytecode const*, error_ctx>> partial_errors_;
+  // 前回レンダリングの出力サイズ（次回 reserve のヒント。relaxed で十分）
+  // false sharing を避けるため末尾の専用キャッシュラインに置く（本体 injamm::engine と同じ方針）
+  // 全体テンプレートの render(value) / render(value, out) で更新・利用する（partial は対象外）
+  alignas(64) mutable std::atomic<std::size_t> last_size_{0};
 
   // 名前付き partial のバイトコードを解決する（local は対象外）
   [[nodiscard]] expected<injamm::detail::bytecode const*> find_partial(std::string_view partial_name) const {
@@ -153,10 +154,11 @@ public:
 
   // atomic メンバによる暗黙削除を避けるためコピー/ムーブを明示定義（ヒントは引き継ぐ）
   runtime_engine(runtime_engine const& o)
-      : bc_(o.bc_), last_size_(o.last_size_.load(std::memory_order_relaxed)), partial_render_error_(o.partial_render_error_), partial_errors_(o.partial_errors_) {}
+      : bc_(o.bc_), partial_render_error_(o.partial_render_error_), partial_errors_(o.partial_errors_),
+        last_size_(o.last_size_.load(std::memory_order_relaxed)) {}
   runtime_engine(runtime_engine&& o) noexcept
-      : bc_(std::move(o.bc_)), last_size_(o.last_size_.load(std::memory_order_relaxed)),
-        partial_render_error_(std::move(o.partial_render_error_)), partial_errors_(std::move(o.partial_errors_)) {}
+      : bc_(std::move(o.bc_)), partial_render_error_(std::move(o.partial_render_error_)),
+        partial_errors_(std::move(o.partial_errors_)), last_size_(o.last_size_.load(std::memory_order_relaxed)) {}
   runtime_engine& operator=(runtime_engine const& o) {
     if (this != &o) {
       // copy-and-swap: コピー中に例外が起きても *this を変更しない
@@ -222,9 +224,14 @@ public:
       return std::unexpected(err.error());
     }
     // 前回の実測出力サイズを reserve ヒントとして渡し、レンダリング中の再確保を防ぐ
-    auto r = detail::bc_execute(bc_, value, last_size_.load(std::memory_order_relaxed));
+    auto const prev = last_size_.load(std::memory_order_relaxed);
+    auto r = detail::bc_execute(bc_, value, prev);
     if (r) {
-      last_size_.store(r->size(), std::memory_order_relaxed);
+      // 本体 injamm::engine と同じく、増加時は即時・減少時は 25% を超えるときだけ更新する
+      auto const cur = r->size();
+      if (cur > prev || cur < prev - prev / 4) {
+        last_size_.store(cur, std::memory_order_relaxed);
+      }
     }
     return r;
   }
@@ -246,11 +253,12 @@ public:
       return std::unexpected(err.error());
     }
     // 前回の実測出力サイズを reserve ヒントとして渡し、レンダリング中の再確保を防ぐ
+    // 32 バイト以下は SSO に収まるため reserve しない（本体 bc_execute と同じ規則）
     auto const hint = last_size_.load(std::memory_order_relaxed);
 #if INJAMM_HAS_EXCEPTIONS
     try {
 #endif
-      if (out.capacity() < hint) {
+      if (hint > 32 && out.capacity() < hint) {
         out.reserve(hint);
       }
 #if INJAMM_HAS_EXCEPTIONS
@@ -260,7 +268,10 @@ public:
 #endif
     auto r = detail::bc_execute_into(bc_, value, out);
     if (r) {
-      last_size_.store(out.size(), std::memory_order_relaxed);
+      auto const cur = out.size();
+      if (cur > hint || cur < hint - hint / 4) {
+        last_size_.store(cur, std::memory_order_relaxed);
+      }
     }
     return r;
   }
