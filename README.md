@@ -26,7 +26,7 @@ eng.render(sqlite3_row_view{stmt});
 - [injamm](https://github.com/toge/injamm) 本体 (`find_package(injamm CONFIG REQUIRED)` で解決。事前にビルド&インストールが必要)
 - unofficial-sqlite3 (vcpkg port)
 
-テスト済み injamm リビジョン: `71a75f6df85f973f4635827f08908bef50a8d966` (CI でも `.github/workflows/ci.yml` の `INJAMM_REF` で同じリビジョンを固定してビルド。拡張は `injamm::detail::` の concept 2種・`is_single_pass_range_v` trait と `bc_compile` / `bc_execute(_into)` / `bc_execute_into_sink` / `mark_partial_scopes_with` / `root_may_have_key` 等に依存するため、本体更新時は要確認)
+テスト済み injamm リビジョン: `a5c31d8c0d6a2a96586adca8167fe1f6280a59af` (CI でも `.github/workflows/ci.yml` の `INJAMM_REF` で同じリビジョンを固定してビルド。拡張は `injamm::detail::` の concept 2種・`is_single_pass_range_v` trait と `bc_compile` / `bc_execute(_into)` / `bc_execute_into_sink` / `mark_partial_scopes_with` / `root_may_have_key` 等に依存するため、本体更新時は要確認)
 
 ## ビルド
 
@@ -133,6 +133,8 @@ auto html = eng.render(rows);
 `sqlite3_result{nullptr}` は空結果として安全に反復でき、`begin()` が `sqlite3_step` を呼ぶことはありません。
 
 `sqlite3_result` はコピー不可・ムーブ専用です。`begin()` で取得した iterator や行ビューはムーブ元の `last_rc_` / 列名キャッシュを参照するため、`begin()` 後に `sqlite3_result` をムーブすると無効化されます。
+
+`sqlite3_result` は `size()` / `empty()` を持たない単一パス前方レンジです。injamm 本体の仕様により `{{#if .}}` / `{{^.}}`（および `#if !`）の真偽判定は `begin()` を呼んで先頭行まで `sqlite3_step` を進めるため、判定後の同じ結果セットを `{{#.}}` などで再走査すると `begin()` が 2 回呼ばれ、デバッグビルドの assert や先頭行の読み飛ばしが発生します。真偽判定と描画に同じ `sqlite3_result` を併用しないでください。
 
 ## 制限
 
